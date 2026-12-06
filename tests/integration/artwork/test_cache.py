@@ -1,6 +1,7 @@
 import hashlib
 import os
 import shutil
+import sys
 from pathlib import Path
 
 from support.audio import CLIPS, picture_copy
@@ -73,6 +74,8 @@ def test_deleted_cache_folder_is_rebuilt(tmp_path: Path) -> None:
     track = picture_copy(tmp_path, "m4a", [(FRONT, jpeg(4, 4))])
     cache = ArtworkCache(tmp_path / "cache")
     first = cache.cover(track)
+    if sys.platform == "win32":
+        cache.close()  # Windows cannot delete a file that is open
 
     shutil.rmtree(tmp_path / "cache")
     again = cache.cover(track)

@@ -7,6 +7,7 @@ import pytest
 
 from support.audio import CLIPS, tagged_copy
 from support.rpc import Client, ThreadServer
+from tunedex.model.unmapped import JSONValue
 from tunedex.rpc import server as rpc_server
 
 
@@ -155,3 +156,13 @@ def test_cancelled_enrich_plan(home: Path, tmp_path: Path, monkeypatch: pytest.M
         server.close()
 
     assert answer["error"]["code"] == -32800
+
+
+def test_first_report_is_sent_on_a_machine_just_started(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[dict[str, JSONValue]] = []
+    monkeypatch.setattr(rpc_server.time, "monotonic", lambda: 0.01)
+    progress = rpc_server._Progress(sent.append, rpc_server._Job(1, "plan.scan", {}))  # pyright: ignore[reportPrivateUsage]
+
+    progress.report("files", 1, None)
+
+    assert len(sent) == 1

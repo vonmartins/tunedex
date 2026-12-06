@@ -8,6 +8,7 @@ standard error.
 
 import contextlib
 import json
+import math
 import queue
 import sys
 import threading
@@ -76,7 +77,7 @@ class _Progress:
     def __init__(self, send: Callable[[dict[str, JSONValue]], None], job: _Job) -> None:
         self._send = send
         self._job = job
-        self._last = 0.0
+        self._last = -math.inf  # time.monotonic() may be small on a machine just started
         self._pending: dict[str, JSONValue] | None = None
 
     def report(self, stage: str, done: int, total: int | None, **extra: JSONValue) -> None:
