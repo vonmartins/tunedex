@@ -38,6 +38,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   versions keep their times until the next import from Mixxx, and exports to Mixxx
   write them unchanged.
 
+### Fixed
+
+- Exporting to Mixxx a beat grid read from Rekordbox no longer adds a beat just before
+  each of its markers, which Mixxx showed as tempo changes. Markers that only continue
+  the grid before them become one constant grid.
+
 ## [0.1.0] - 2026-10-31
 
 The first release. tunedex scans your music folder and imports Mixxx and beets
