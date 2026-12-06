@@ -1,7 +1,7 @@
 """Timing calibration kit: how far each DJ app shifts beats, per file format.
 
 Usage:
-    python scripts/timing_kit.py build OUT_DIR
+    python scripts/timing_kit.py build OUT_DIR [--lead-in silence|music]
     python scripts/timing_kit.py measure KIT_DIR [--mixxx DB] [--rekordbox XML]
                                                  [--traktor NML] [--serato]
 
@@ -66,14 +66,32 @@ def kick(sample_rate: int) -> list[float]:
     return samples
 
 
-def reference_frames(sample_rate: int) -> bytes:
-    """16-bit stereo PCM: silence, then a kick on every beat from FIRST_BEAT_S on."""
+LEAD_INS = ("silence", "music")
+NOISE_LEVEL = 0.003  # about -50 dBFS: a quiet bed, as in a real master
+
+
+def reference_frames(sample_rate: int, lead_in: str = "silence") -> bytes:
+    """16-bit stereo PCM with a kick on every beat of a grid through FIRST_BEAT_S.
+
+    With ``silence`` the file is digital silence until the first kick at
+    FIRST_BEAT_S. With ``music`` it starts like a real track: kicks on the same grid
+    from t=0 on, over a quiet noise bed that never lets a frame be silent.
+    """
+    if lead_in not in LEAD_INS:
+        raise ValueError(f"unknown lead-in {lead_in!r}")
     total = int(LENGTH_S * sample_rate)
     signal = [0.0] * total
+    if lead_in == "music":
+        seed = 12345  # a fixed LCG, so every build is identical
+        for n in range(total):
+            seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+            signal[n] = NOISE_LEVEL * (seed / 0x3FFFFFFF - 1)
     one = kick(sample_rate)
-    beat = round(FIRST_BEAT_S * sample_rate)
     step = PERIOD_S * sample_rate
     k = 0
+    if lead_in == "music":
+        k = -math.floor(FIRST_BEAT_S / PERIOD_S)
+    beat = round(FIRST_BEAT_S * sample_rate)
     while (start := beat + round(k * step)) < total:
         for i, value in enumerate(one[: total - start]):
             signal[start + i] += value
@@ -85,12 +103,12 @@ def reference_frames(sample_rate: int) -> bytes:
     return bytes(out)
 
 
-def write_wav(path: Path, sample_rate: int) -> None:
+def write_wav(path: Path, sample_rate: int, lead_in: str = "silence") -> None:
     with wave.open(str(path), "wb") as file:
         file.setnchannels(2)
         file.setsampwidth(2)
         file.setframerate(sample_rate)
-        file.writeframes(reference_frames(sample_rate))
+        file.writeframes(reference_frames(sample_rate, lead_in))
 
 
 # ---------------------------------------------------------------------------
@@ -296,11 +314,50 @@ HEADER_NOTES = {
 }
 
 
+# Real files carry ID3v2 tags, often with a large cover, before the first frame.
+ID3_SOURCES = [
+    ("mp3-lame-cbr-44k.mp3", "lame"),
+    ("mp3-ffmpeg-cbr-44k.mp3", "ffmpeg"),
+    ("mp3-lame-notag-44k.mp3", "notag"),
+]
+
+
+def add_id3(path: Path, version: int) -> None:
+    """Prepend an ID3v2 tag with a title and a 300 KB front cover, as real files have."""
+    from mutagen.id3 import APIC, ID3, TIT2
+
+    tags = ID3()
+    tags.add(TIT2(encoding=3, text=[path.stem]))
+    cover = b"\xff\xd8\xff\xe0" + bytes(range(256)) * 1200 + b"\xff\xd9"
+    tags.add(APIC(encoding=3, mime="image/jpeg", type=3, desc="Cover", data=cover))
+    tags.save(path, v2_version=version)
+
+
+# What a beatshift fixer could do to an MP3, each applied to a file with a LAME tag
+# (case D) and one without any tag (case A). A file without a tag cannot say how
+# much delay it carries, so its re-encodes trim LAME's 576 + 529 samples first.
+LAME_TOTAL_DELAY = 576 + 529
+FIXES = {
+    "remux": ("-c:a", "copy"),
+    "mp3-320": ("-c:a", "libmp3lame", "-b:a", "320k"),
+    "mp3-v0": ("-c:a", "libmp3lame", "-q:a", "0"),
+}
+FIX_SOURCES = [("mp3-lame-cbr-44k.mp3", "lame"), ("mp3-lame-notag-44k.mp3", "notag")]
+
+
+def fix_command(fix: str, source: Path, out: Path, *, untagged: bool) -> list[str]:
+    """The ffmpeg command for one fixer variant."""
+    argv = ["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(source)]
+    if untagged and fix != "remux":
+        argv += ["-af", f"atrim=start_sample={LAME_TOTAL_DELAY},asetpts=PTS-STARTPTS"]
+    return [*argv, *FIXES[fix], str(out)]
+
+
 def _run(argv: list[str]) -> None:
     subprocess.run(argv, check=True)  # noqa: S603 - argv is built from constants and paths
 
 
-def build(out: Path) -> list[dict[str, object]]:
+def build(out: Path, lead_in: str = "silence") -> list[dict[str, object]]:
     for tool in ("lame", "ffmpeg"):
         if shutil.which(tool) is None:
             raise SystemExit(f"{tool} is needed to build the kit")
@@ -309,7 +366,7 @@ def build(out: Path) -> list[dict[str, object]]:
     with tempfile.TemporaryDirectory() as temp:
         sources = {rate: Path(temp) / f"ref-{rate}.wav" for rate in (44100, 48000)}
         for rate, path in sources.items():
-            write_wav(path, rate)
+            write_wav(path, rate, lead_in)
         for encoding in ENCODINGS:
             target = out / encoding.name
             if encoding.command is None:
@@ -322,6 +379,19 @@ def build(out: Path) -> list[dict[str, object]]:
         name = f"mp3-hdr-{suffix}-44k.mp3"
         (out / name).write_bytes(data)
         entries.append({"file": name, "rate": 44100, "note": HEADER_NOTES[suffix]})
+    for source_name, case in ID3_SOURCES:
+        for version in (3, 4):
+            name = f"mp3-id3v2{version}-{case}-44k.mp3"
+            shutil.copyfile(out / source_name, out / name)
+            add_id3(out / name, version)
+            note = f"{source_name} with an ID3v2.{version} tag and a 300 KB cover"
+            entries.append({"file": name, "rate": 44100, "note": note})
+    for source_name, case in FIX_SOURCES:
+        for fix in FIXES:
+            name = f"fix-{fix}-from-{case}-44k.mp3"
+            _run(fix_command(fix, out / source_name, out / name, untagged=case == "notag"))
+            note = f"fixer {fix} of {source_name}"
+            entries.append({"file": name, "rate": 44100, "note": note})
     for entry in entries:
         data = (out / str(entry["file"])).read_bytes()
         entry["sha256"] = hashlib.sha256(data).hexdigest()
@@ -332,6 +402,7 @@ def build(out: Path) -> list[dict[str, object]]:
         "bpm": BPM,
         "first_beat_s": FIRST_BEAT_S,
         "length_s": LENGTH_S,
+        "lead_in": lead_in,
         "lame": _version(["lame", "--version"]),
         "ffmpeg": _version(["ffmpeg", "-version"]),
         "files": entries,
@@ -372,12 +443,16 @@ def mixxx_grids(db: Path, kit: Path) -> Grids:
     return grids
 
 
-def rekordbox_grids(xml: Path) -> Grids:
+def rekordbox_grids(xml: Path, folder: str | None = None) -> Grids:
+    """Grids by file name, only for files in a folder named ``folder`` when given."""
     grids: Grids = {}
     for track in ET.parse(xml).getroot().iter("TRACK"):  # noqa: S314 - a file the user exported
         location, tempo = track.get("Location"), track.find("TEMPO")
         if location and tempo is not None:
-            name = urllib.parse.unquote(location).rsplit("/", 1)[-1]
+            parts = urllib.parse.unquote(location).replace("\\", "/").rsplit("/", 2)
+            if folder is not None and (len(parts) < 3 or parts[-2] != folder):
+                continue
+            name = parts[-1]
             grids[name] = (float(tempo.get("Inizio", "nan")), float(tempo.get("Bpm", "nan")))
     return grids
 
@@ -492,6 +567,9 @@ def main(argv: list[str] | None = None) -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     build_parser = commands.add_parser("build", help="write the kit")
     build_parser.add_argument("out", type=Path)
+    build_parser.add_argument(
+        "--lead-in", choices=LEAD_INS, default="silence", help="what comes before the first beat"
+    )
     measure_parser = commands.add_parser("measure", help="compare the apps' grids with the truth")
     measure_parser.add_argument("kit", type=Path)
     measure_parser.add_argument("--mixxx", type=Path, help="mixxxdb.sqlite")
@@ -500,14 +578,14 @@ def main(argv: list[str] | None = None) -> None:
     measure_parser.add_argument("--serato", action="store_true", help="read Serato tags in KIT")
     args = parser.parse_args(argv)
     if args.command == "build":
-        for entry in build(args.out):
+        for entry in build(args.out, args.lead_in):
             print(f"{entry['file']:34} {entry.get('case', ''):5} {entry['note']}")
         return
     apps: dict[str, Grids] = {}
     if args.mixxx:
         apps["mixxx"] = mixxx_grids(args.mixxx, args.kit)
     if args.rekordbox:
-        apps["rekordbox"] = rekordbox_grids(args.rekordbox)
+        apps["rekordbox"] = rekordbox_grids(args.rekordbox, args.kit.resolve().name)
     if args.traktor:
         apps["traktor"] = traktor_grids(args.traktor)
     if args.serato:

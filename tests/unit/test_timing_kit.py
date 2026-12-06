@@ -7,8 +7,11 @@ import pytest
 
 from timing_kit import (
     FIRST_BEAT_S,
+    LAME_TOTAL_DELAY,
+    PERIOD_S,
     crc16,
     first_frame,
+    fix_command,
     header_variants,
     kick,
     parse_serato_beatgrid,
@@ -34,6 +37,33 @@ def test_first_kick_is_exactly_at_one_second(rate: int) -> None:
     left = struct.unpack(f"<{len(frames) // 2}h", frames)[::2]
     first = next(i for i, value in enumerate(left) if value != 0)
     assert first == round(FIRST_BEAT_S * rate)
+
+
+def test_music_lead_in_is_never_silent_and_keeps_the_grid() -> None:
+    rate = 44100
+    frames = reference_frames(rate, "music")
+    left = struct.unpack(f"<{len(frames) // 2}h", frames)[::2]
+    # No MPEG frame (1152 samples) before the first beat is digital silence.
+    frames_before = [left[i : i + 1152] for i in range(0, 2 * rate, 1152)]
+    assert all(max(abs(v) for v in frame) > 20 for frame in frames_before)
+    silence = struct.unpack(f"<{len(frames) // 2}h", reference_frames(rate))[::2]
+    beat = round(FIRST_BEAT_S * rate)
+    # Same kick at the first beat, give or take the noise bed.
+    assert abs(left[beat + 5] - silence[beat + 5]) < 200
+    # Kicks before it, on the same grid, down to t=0.
+    earlier = round((FIRST_BEAT_S - PERIOD_S) * rate)
+    assert abs(left[earlier]) > 5000
+    assert abs(left[0]) > 5000
+
+
+def test_fix_commands_trim_only_untagged_re_encodes(tmp_path: Path) -> None:
+    source, out = tmp_path / "in.mp3", tmp_path / "out.mp3"
+    trim = f"atrim=start_sample={LAME_TOTAL_DELAY}"
+    assert not any(trim in a for a in fix_command("mp3-320", source, out, untagged=False))
+    assert any(trim in a for a in fix_command("mp3-320", source, out, untagged=True))
+    remux = fix_command("remux", source, out, untagged=True)
+    assert "copy" in remux
+    assert not any(trim in a for a in remux)
 
 
 @pytest.mark.parametrize(
@@ -84,6 +114,8 @@ def test_rekordbox_and_traktor_readers(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert rekordbox_grids(rekordbox) == {"mp3-lame-cbr-44k.mp3": (1.026, 120.0)}
+    assert rekordbox_grids(rekordbox, "kit") == {"mp3-lame-cbr-44k.mp3": (1.026, 120.0)}
+    assert rekordbox_grids(rekordbox, "other") == {}
     assert traktor_grids(traktor) == {"wav-44k.wav": (1.0035, 120.0)}
 
 
