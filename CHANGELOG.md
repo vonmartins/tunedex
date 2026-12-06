@@ -21,6 +21,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   operation of the command line, each plan applied only when the app confirms it. Long
   operations report progress and can be cancelled, leaving everything as it was, and the
   library can be browsed meanwhile. Every message has a JSON Schema, shipped with tunedex.
+- Timing correction: cue, loop and grid times are stored on each file's own timeline,
+  and moved by the offset measured for each app when importing and exporting, so they
+  stay on the beat in Mixxx and Rekordbox. MP3 with a LAME Info frame and MP3 without an
+  Info frame are corrected; other cases are taken unchanged, and plans say how many
+  tracks were corrected and why the others were not. Tracks now say which timeline
+  their times are on. See the [timing guide](docs/guides/timing.md).
+- `tunedex shift MS` moves the cues, loops and grid of the chosen tracks by a fixed
+  number of milliseconds, with the filters of `tunedex list`. Apps can do the same
+  with `plan.shift`.
+
+### Changed
+
+- Importing from Mixxx now moves cue, loop and grid times of MP3 with a LAME Info frame
+  25 ms earlier (1105 samples), onto the file's timeline. Libraries from earlier
+  versions keep their times until the next import from Mixxx, and exports to Mixxx
+  write them unchanged.
 
 ## [0.1.0] - 2026-10-31
 
