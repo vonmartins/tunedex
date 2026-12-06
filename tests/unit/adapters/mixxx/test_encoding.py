@@ -1,3 +1,5 @@
+import itertools
+
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -71,3 +73,35 @@ def test_key_ids_round_trip() -> None:
 def test_key_map_matches_mixxx() -> None:
     # A blob Mixxx 2.5.6 wrote for E minor (2m) read from tags (source 1).
     assert encode_key_map(17, "2m", source=1) == bytes.fromhex("08111202326D2001")
+
+
+def test_markers_that_continue_the_grid_become_one() -> None:
+    # Rekordbox's two TEMPO markers for Boddika - Steam: 0.180 s beat 1, 0.658 s beat 2.
+    grid = BeatGrid(
+        markers=(
+            BeatMarker(position_us=180_000, bpm=125.69, beat=1),
+            BeatMarker(position_us=658_000, bpm=125.69, beat=2),
+        )
+    )
+
+    version, blob = grid_to_mixxx(grid, RATE, 60 * RATE) or ("", b"")
+
+    assert version == BEAT_GRID
+    assert decode_grid(blob) == (125.69, round(0.180 * RATE))
+
+
+def test_no_beat_just_before_the_next_marker() -> None:
+    # The first grid predicts a beat at 1.000 s, 3 ms before the tempo change at 1.003 s.
+    grid = BeatGrid(
+        markers=(
+            BeatMarker(position_us=0, bpm=120.0),
+            BeatMarker(position_us=503_000, bpm=125.0, beat=2),
+        )
+    )
+
+    version, blob = grid_to_mixxx(grid, RATE, 3 * RATE) or ("", b"")
+
+    assert version == BEAT_MAP
+    frames = decode_map(blob)
+    assert frames[:3] == [0, round(0.503 * RATE), round((0.503 + 0.48) * RATE)]
+    assert min(b - a for a, b in itertools.pairwise(frames)) > 0.4 * RATE
