@@ -9,6 +9,7 @@ from tunedex.adapters.contract import Adapter, FileChange, Loss, WritePlan
 from tunedex.model.ids import NodeId, TrackId
 from tunedex.model.unmapped import JSONValue
 from tunedex.store.operations import LibraryOperation
+from tunedex.timing.report import TimingReport
 
 TrackChangeKind = Literal["added", "updated", "moved", "missing", "present", "merged"]
 NodeChangeKind = Literal["added", "updated", "removed"]
@@ -169,6 +170,8 @@ class Plan:
     conflicts: tuple[FieldConflict, ...] = ()
     tags: tuple[TrackChange, ...] = ()
     """Files whose tags are written, with their fields: the file's value, then the library's."""
+    timing: TimingReport | None = None
+    """How the cue and grid times read or written were moved between timelines."""
 
     @property
     def files(self) -> tuple[FileChange, ...]:

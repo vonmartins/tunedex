@@ -82,6 +82,8 @@ class AddImportedTrack:
     source: str
     values: Mapping[str, JSONValue]
     item_key: str | None = None
+    timing: Mapping[str, JSONValue] | None = None
+    """The timing correction the read applied (see ``store.source_timing``)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +94,8 @@ class UpdateImportedTrack:
     source: str
     values: Mapping[str, JSONValue]
     item_key: str | None = None
+    timing: Mapping[str, JSONValue] | None = None
+    """The timing correction the read applied (see ``store.source_timing``)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +106,8 @@ class RecordSourceValues:
     source: str
     values: Mapping[str, JSONValue]
     item_key: str | None = None
+    timing: Mapping[str, JSONValue] | None = None
+    """The timing correction the read applied (see ``store.source_timing``)."""
 
 
 @dataclass(frozen=True, slots=True)

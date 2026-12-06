@@ -34,6 +34,7 @@ EXAMPLES: dict[str, dict[str, Any]] = {
     "plan.import": {"source": "rekordbox", "location": "/home/me/rekordbox.xml"},
     "plan.fix": {"only": ["remove_urls"]},
     "plan.merge": {"keep": ["/home/me/Music/a.flac"], "keep_files": False},
+    "plan.shift": {"ms": -26, "playlists": ["Techno/Peak"]},
     "plan.relocate": {"folder": "/media/disk/Music"},
     "plan.enrich": {"under": "/home/me/Music/new"},
     "plan.export": {"target": "mixxx", "modified_only": True},

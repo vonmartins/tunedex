@@ -216,7 +216,7 @@ def _check_command(line: str) -> None:
         word = words.pop(0)
         if word in {"|", ">", "&&", ";"}:
             return
-        if word.startswith("-"):
+        if word.startswith("-") and not _is_number(word):
             name = word.split("=", 1)[0]
             option = next((p for p in command.params if name in p.opts + p.secondary_opts), None)
             assert option is not None or name == "--help", f"{name} is not an option"
@@ -226,6 +226,15 @@ def _check_command(line: str) -> None:
             command = command.commands[word]
         else:
             assert not hasattr(command, "commands"), f"{word} is not a command"
+
+
+def _is_number(word: str) -> bool:
+    """Whether ``word`` is a negative amount such as ``-26``, an argument, not an option."""
+    try:
+        float(word)
+    except ValueError:
+        return False
+    return True
 
 
 def test_example_commands_exist() -> None:

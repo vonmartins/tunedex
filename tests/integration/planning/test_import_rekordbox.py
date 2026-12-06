@@ -4,6 +4,7 @@ import dataclasses
 from pathlib import Path
 
 from support.audio import tagged_copy
+from support.mp3 import mp3
 from support.rekordbox import RekordboxXml, folder, playlist
 from tunedex.adapters.rekordbox import RekordboxAdapter
 from tunedex.model.playlist import Folder, Playlist
@@ -146,3 +147,29 @@ def test_most_cues_then_most_entries_kept(engine: Engine, store: Store, tmp_path
 
     (track,) = store.list_tracks()
     assert track.comment == "second"
+
+
+def test_tracks_found_elsewhere_are_corrected_for_their_local_file(
+    engine: Engine, store: Store, tmp_path: Path
+) -> None:
+    music = tmp_path / "music"
+    music.mkdir()
+    (music / "lame.mp3").write_bytes(mp3())
+    xml = RekordboxXml(version="7.3.0")
+    found = xml.add_track("C:/Users/DJ/Music/lame.mp3")
+    xml.add_tempo(found, "1.050", "120.00")
+    elsewhere = xml.add_track("C:/Users/DJ/Music/gone.mp3")
+    xml.add_mark(elsewhere, "2.000", num=0)
+    path = xml.write(tmp_path / "rekordbox.xml")
+
+    plan = engine.plan_import(REKORDBOX, path, find_in=music)
+    engine.apply(plan, assume_yes)
+
+    assert plan.timing is not None
+    assert (plan.timing.corrected, plan.timing.not_corrected) == (1, {})
+    (track,) = store.list_tracks()
+    assert track.beatgrid is not None
+    assert track.beatgrid.markers[0].position_us == 999_887
+    ((source, timing),) = [(s.name, store.source_timing(s.name)) for s in store.sources()]
+    assert timing[track.id]["samples"] == 2210
+    assert source.startswith("rekordbox-")

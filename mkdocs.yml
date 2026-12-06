@@ -73,6 +73,7 @@ nav:
       - Renaming files: guides/rename.md
       - Exporting to Mixxx: guides/export-mixxx.md
       - Exporting to M3U: guides/export-m3u.md
+      - Timing offsets: guides/timing.md
       - Snapshots and restore: guides/snapshots.md
       - Using tunedex from another program: guides/from-another-program.md
   - Reference:

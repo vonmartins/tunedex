@@ -322,6 +322,32 @@ A `planned` (see [Shared types](#shared-types)).
 {"jsonrpc": "2.0", "id": 1, "method": "plan.merge", "params": {"keep": ["/home/me/Music/a.flac"], "keep_files": false}}
 ```
 
+### `plan.shift`
+
+Plan moving the cue, loop and grid times of the selected tracks; with no filter, of every track (tunedex shift).
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `ms` | number (at least -1000, at most 1000) | yes | Milliseconds to move the times by: positive is later, negative earlier. Up to three decimals, and not zero. |
+| `where` | array of string | no | Where expressions that must all hold, such as "artist=Rødhåd". |
+| `under` | string | no | Only tracks under this folder. |
+| `playlists` | array of string | no | Only tracks of these playlists or folders, by path such as "Sets/Friday". |
+| `missing` | boolean | no | Only tracks whose file is not on this computer. |
+
+**Result**
+
+A `planned` (see [Shared types](#shared-types)).
+
+**Errors:** operation failed (`-32001`) with the codes of the matching command, such as `not_found`; cancelled (`-32800`).
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "plan.shift", "params": {"ms": -26, "playlists": ["Techno/Peak"]}}
+```
+
 ### `plan.relocate`
 
 Plan new paths for tracks whose files moved (tunedex relocate).

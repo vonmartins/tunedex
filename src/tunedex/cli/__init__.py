@@ -19,6 +19,8 @@ from tunedex.cli.relocate import relocate
 from tunedex.cli.rename import rename
 from tunedex.cli.rpc import rpc
 from tunedex.cli.scan import scan
+from tunedex.cli.shift import CONTEXT as SHIFT_CONTEXT
+from tunedex.cli.shift import shift
 from tunedex.cli.status import status
 from tunedex.cli.write_tags import write_tags
 from tunedex.home import Home, resolve_home
@@ -48,6 +50,7 @@ app.command(rich_help_panel=LIBRARY)(show)
 app.command(rich_help_panel=LIBRARY)(playlists)
 app.command(rich_help_panel=LIBRARY)(scan)
 app.command(rich_help_panel=LIBRARY)(relocate)
+app.command(rich_help_panel=LIBRARY, context_settings=SHIFT_CONTEXT)(shift)
 app.command(rich_help_panel=TAGS)(fix)
 app.command(rich_help_panel=TAGS)(enrich)
 app.command(rich_help_panel=TAGS)(dupes)

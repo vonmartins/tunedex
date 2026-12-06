@@ -1,6 +1,7 @@
 """The protocol's methods: reads on the main thread, plans and applies on the worker."""
 
 import contextlib
+import decimal
 from collections.abc import Callable, Generator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -261,6 +262,32 @@ def plan_fix(work: Work, params: Params) -> JSONValue:
         return work.keep(engine.plan_fix(chosen, under=folder))
 
 
+def plan_shift(work: Work, params: Params) -> JSONValue:
+    offset_us = _shift_us(params["ms"])
+    folder = _optional_folder(params, "under")
+    where = [query.parse_where(text) for text in params.get("where", [])]
+    with work.engine() as engine:
+        return work.keep(
+            engine.plan_shift(
+                offset_us,
+                where=where,
+                under=folder,
+                playlists=params.get("playlists", []),
+                missing=params.get("missing", False),
+            )
+        )
+
+
+def _shift_us(ms: float) -> int:
+    """``ms`` in microseconds; zero and amounts finer than a microsecond are refused."""
+    micro = decimal.Decimal(repr(ms)) * 1000
+    if micro != micro.to_integral_value():
+        raise failure("invalid_argument", f"{ms} ms has more than three decimals")
+    if micro == 0:
+        raise failure("invalid_argument", "the shift must not be zero")
+    return int(micro)
+
+
 Answer = Decision | Literal["keep"]
 
 
@@ -383,6 +410,7 @@ WORK: dict[str, Callable[[Work, Params], JSONValue]] = {
     "plan.import": plan_import,
     "plan.fix": plan_fix,
     "plan.merge": plan_merge,
+    "plan.shift": plan_shift,
     "plan.relocate": plan_relocate,
     "plan.enrich": plan_enrich,
     "plan.export": plan_export,

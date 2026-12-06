@@ -7,6 +7,7 @@ read back to give the plan's view: what Mixxx will hold of the written data.
 """
 
 import datetime
+import functools
 import hashlib
 import posixpath
 import sqlite3
@@ -28,6 +29,8 @@ from tunedex.model.key import Key
 from tunedex.model.library import Library
 from tunedex.model.playlist import Folder, Node, Playlist
 from tunedex.model.track import Track
+from tunedex.timing.apply import CaseReader, onto_app_timeline, onto_file_timeline, read_case
+from tunedex.timing.table import Correction, Offsets, mixxx_offsets
 
 HOT_CUES = 36
 # cues.type values tunedex writes; the other kinds are left alone.
@@ -96,6 +99,9 @@ class MixxxWriter:
     now: datetime.datetime = field(default_factory=lambda: datetime.datetime.now(datetime.UTC))
     warnings: list[str] = field(default_factory=list[str])
     losses: LossCollector = field(default_factory=LossCollector)
+    offsets: Offsets = field(default_factory=mixxx_offsets)
+    timing: dict[TrackId, Correction] = field(default_factory=dict[TrackId, Correction])
+    cases: CaseReader = field(default_factory=lambda: functools.cache(read_case))
 
     def plan(self, library: Library, location: Path, options: WriteOptions) -> WritePlan:
         self.path_mapping = options.path_mapping
@@ -119,6 +125,8 @@ class MixxxWriter:
             # Unchanged, the database reads back as it read before the edits.
             after = reader.MixxxReader(self.path_mapping).read_rows(db) if changed else current
             view = _view(after, set(ids.values()), written)
+            # Read back on Mixxx's timeline, the view is compared on the files' own.
+            view = onto_file_timeline(view, self.offsets, self.cases).library
             if changed:
                 (check,) = db.execute("PRAGMA integrity_check").fetchone()
                 if check != "ok":
@@ -148,6 +156,7 @@ class MixxxWriter:
             warnings=tuple(self.warnings),
             view=view,
             check=lambda: ensure_closed(path, self.running),
+            timing=self.timing,
         )
 
     def _check_version(self, db: sqlite3.Connection, path: Path) -> None:
@@ -235,8 +244,11 @@ class MixxxWriter:
                 sample_rate = row.sample_rate if row.sample_rate else track.sample_rate
                 duration = row.duration if row.duration else _seconds(track.duration_us)
                 self._update_track(db, mixxx_id, track, old)
-            self._write_cues(db, mixxx_id, track, sample_rate, cues.get(mixxx_id, []))
-            self._write_grid(db, mixxx_id, track, old, sample_rate, duration)
+            timed, found = onto_app_timeline(track, self.offsets, self.cases)
+            if found is not None:
+                self.timing[track.id] = found
+            self._write_cues(db, mixxx_id, timed, sample_rate, cues.get(mixxx_id, []))
+            self._write_grid(db, mixxx_id, timed, old, sample_rate, duration)
             ids[track.id] = mixxx_id
         return ids
 

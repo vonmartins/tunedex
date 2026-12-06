@@ -16,6 +16,7 @@ CORE_PACKAGES = [
     "tunedex.planning",
     "tunedex.query",
     "tunedex.artwork",
+    "tunedex.timing",
     "tunedex.rpc",
 ]
 # Packages the protocol server builds on: none of them may import it.

@@ -27,21 +27,10 @@ _NOT_LISTED = frozenset({"id", "path", "path_origin", "cues", "beatgrid", "unmap
 
 def list_tracks(
     ctx: typer.Context,
-    where: Annotated[
-        list[str] | None,
-        typer.Option(
-            "--where",
-            "-w",
-            help="Only tracks where FIELD OP VALUE holds, such as bpm>=170 or title~remix."
-            " Operators: = != ~ !~ > >= < <=. Repeatable; all must hold.",
-            show_default=False,
-        ),
-    ] = None,
+    where: _options.Where = None,
     under: _options.Under = None,
     playlist: _options.Playlists = None,
-    missing: Annotated[
-        bool, typer.Option("--missing", help="Only tracks whose file is not on this computer.")
-    ] = False,
+    missing: _options.Missing = False,
     as_json: _options.Json = False,
     _no_color: _options.NoColor = False,
 ) -> None:

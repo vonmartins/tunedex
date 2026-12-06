@@ -5,7 +5,7 @@ messages; positions are in frames. Only the fields used here are decoded and wri
 """
 
 import struct
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from tunedex.model.beatgrid import BeatGrid, BeatMarker
@@ -211,7 +211,7 @@ def grid_to_mixxx(
     One marker becomes a constant grid. Several become a beat map that runs to the end
     of the track, so they need ``duration_frames``; without it the result is ``None``.
     """
-    markers = grid.markers
+    markers = _without_redundant(grid.markers)
     if len(markers) == 1:
         (marker,) = markers
         return BEAT_GRID, encode_grid(marker.bpm, _frame(marker.position_us, sample_rate))
@@ -227,10 +227,35 @@ def grid_to_mixxx(
         )
         interval = 60 * sample_rate / marker.bpm
         beat = 0
-        while (position := start + beat * interval) < end - 0.5:
+        # A beat less than half a beat before the next marker is that marker's own beat.
+        last = end - 0.5 if index + 1 == len(markers) else end - interval / 2
+        while (position := start + beat * interval) < last:
             frames.append(round(position))
             beat += 1
     return BEAT_MAP, encode_map(frames)
+
+
+_SAME_BPM = 0.005
+_ON_THE_GRID_US = 2_000
+"""How far a marker may be from where the grid before it puts a beat and still continue
+it: Rekordbox writes positions rounded to the millisecond."""
+
+
+def _without_redundant(markers: Sequence[BeatMarker]) -> list[BeatMarker]:
+    """``markers`` without those that only continue the grid before them.
+
+    Rekordbox often describes a constant grid with several markers at the same BPM, each
+    where the one before predicts a beat. Kept, they make Mixxx see tempo changes.
+    """
+    kept = [markers[0]]
+    for marker in markers[1:]:
+        anchor = kept[-1]
+        period_us = 60_000_000 / anchor.bpm
+        beats = (marker.position_us - anchor.position_us) / period_us
+        drift_us = abs(marker.position_us - anchor.position_us - round(beats) * period_us)
+        if abs(marker.bpm - anchor.bpm) > _SAME_BPM or drift_us > _ON_THE_GRID_US:
+            kept.append(marker)
+    return kept
 
 
 def _frame(position_us: int, sample_rate: int) -> int:

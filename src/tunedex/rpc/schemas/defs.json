@@ -531,6 +531,14 @@
             }
           ]
         },
+        "timeline": {
+          "enum": [
+            "file",
+            "mixxx",
+            "rekordbox"
+          ],
+          "description": "The timeline the cue, loop and grid times are on: the file's own, or an app's for times stored before timing correction."
+        },
         "unmapped": {
           "type": "object"
         }
@@ -576,6 +584,7 @@
         "remixer",
         "sample_rate",
         "tags",
+        "timeline",
         "title",
         "track_number",
         "unmapped",
@@ -1084,6 +1093,67 @@
               "type": "null"
             }
           ]
+        },
+        "timing": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "corrected": {
+                  "type": "integer"
+                },
+                "not_corrected": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "reason": {
+                        "enum": [
+                          "no_offset_for_case",
+                          "file_missing",
+                          "file_unreadable",
+                          "unmeasured_platform",
+                          "unmeasured_version"
+                        ]
+                      },
+                      "detail": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "tracks": {
+                        "type": "integer"
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "detail",
+                      "reason",
+                      "text",
+                      "tracks"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "corrected",
+                "not_corrected"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many tracks' cue and grid times were moved between the app's timeline and the file's, and the others by reason; null when the plan reads or writes no times."
         }
       },
       "required": [
@@ -1100,6 +1170,7 @@
         "snapshot_bytes",
         "tags",
         "target",
+        "timing",
         "title",
         "tracks",
         "trash",

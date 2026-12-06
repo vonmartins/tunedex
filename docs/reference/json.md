@@ -71,6 +71,7 @@ Conventions in every format:
   "warnings": [],
   "conflicts": [],
   "tags": [],
+  "timing": null,
   "snapshot_bytes": 0,
   "result": {
     "status": "applied",
@@ -102,6 +103,7 @@ Conventions in every format:
 | `conflicts` | array of [conflicts](#conflict) | Fields edited in tunedex whose tag also changed in the file (scans). tunedex's value is kept. |
 | `tags` | array of [tag writes](#tag-write) | Audio files whose tags the apply would write (`write-tags` only). |
 | `snapshot_bytes` | integer | About how much the tag snapshot takes, in bytes (`write-tags` only; 0 otherwise). |
+| `timing` | [timing](#timing) or null | How cue and grid times were moved between the app's timeline and the files' (imports and exports); `null` when the plan reads or writes no times. |
 | `result` | [result](#result) or null | What the apply did; `null` in a dry run. |
 
 ### Track change
@@ -115,6 +117,29 @@ Conventions in every format:
 | `merged_into` | string or null | For a merged track, the path of the track it was merged into. |
 | `name` | string | How the track is shown: `artist - title`, or the file name. |
 | `fields` | array | Each changed field: `field`, `before`, `after`, and `by`, the fix, rule or source that made the change (or `null`). For an added track, every field it has, from `null`. |
+
+### Timing
+
+```json
+{
+  "corrected": 9,
+  "not_corrected": [
+    {
+      "reason": "no_offset_for_case",
+      "detail": "MP3 with an Info frame by another encoder",
+      "tracks": 1,
+      "text": "no offset is measured for MP3 with an Info frame by another encoder"
+    }
+  ]
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `corrected` | integer | Tracks whose times were moved by the measured offset of the app for their file. |
+| `not_corrected` | array | Tracks whose times were taken unchanged, by reason: `reason`, a stable code (`no_offset_for_case`, `file_missing`, `file_unreadable`, `unmeasured_platform` or `unmeasured_version`); `detail`, what it is about (the timing case, the system or the app version), or `null`; `tracks`, how many; and `text`, the reason for people. |
+
+See [Timing offsets](../guides/timing.md).
 
 ### Tag write
 
@@ -249,6 +274,7 @@ Conventions in every format:
       "tags": [],
       "cues": [],
       "beatgrid": null,
+      "timeline": "file",
       "unmapped": {}
     }
   ]
@@ -285,6 +311,7 @@ The example is shortened: every [track](#track) field is always present.
 | `tags` | array of strings | Free tags. |
 | `cues` | array | Cues and loops: `kind` (`hot`, `memory` or `loop`), `start_us`, `slot` (the hot-cue pad, or `null`), `name`, `color`, `end_us` (loops only), `active`, `unmapped`. |
 | `beatgrid` | object or null | `markers`: each with `position_us`, `bpm`, and `beat`, its place in the bar (1–4). Several markers mean tempo changes. |
+| `timeline` | string | The timeline of the cue, loop and grid times: `file`, the audio itself as the file's own header defines it, or `mixxx` or `rekordbox` for times stored before timing correction, still as that app placed them. See [Timing offsets](../guides/timing.md). |
 | `unmapped` | object | Fields a source has that tunedex does not model. They are kept so they can be written back. |
 
 ## `tunedex-track`

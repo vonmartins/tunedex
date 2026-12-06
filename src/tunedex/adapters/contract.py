@@ -14,6 +14,7 @@ from tunedex.adapters.pathmap import PathMapping
 from tunedex.model.cue import CueKind
 from tunedex.model.ids import NodeId, TrackId
 from tunedex.model.library import Library
+from tunedex.timing.table import Correction, Offsets
 
 MAX_LOSS_EXAMPLES = 5
 
@@ -58,6 +59,11 @@ class ReadResult:
     warnings: tuple[str, ...] = ()
     keys: Mapping[TrackId, str] = field(default_factory=dict[TrackId, str])
     """The source's own stable id of each read track's item, when it has one."""
+    timing: Mapping[TrackId, Correction] = field(default_factory=dict[TrackId, Correction])
+    """How the times of each read track with cues or a grid were moved onto its file's
+    timeline."""
+    offsets: Offsets | None = None
+    """The offsets the read used, to correct tracks found elsewhere later (``--find-in``)."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -122,6 +128,9 @@ class WritePlan:
     """
     check: Callable[[], None] | None = None
     """Run by the engine right before writing; raises ``AdapterError`` to stop."""
+    timing: Mapping[TrackId, Correction] = field(default_factory=dict[TrackId, Correction])
+    """How the times of each written track with cues or a grid were moved onto the
+    target's timeline."""
 
 
 class Adapter(Protocol):

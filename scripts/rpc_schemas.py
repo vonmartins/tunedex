@@ -13,6 +13,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from tunedex.timing.table import Reason
+
 Schema = dict[str, Any]
 
 DRAFT = "https://json-schema.org/draft/2020-12/schema"
@@ -133,6 +135,11 @@ def _track() -> Schema:
         "tags": array(STRING),
         "cues": array(ref("cue")),
         "beatgrid": nullable(ref("beatgrid")),
+        "timeline": described(
+            enum("file", "mixxx", "rekordbox"),
+            "The timeline the cue, loop and grid times are on: the file's own, or an"
+            " app's for times stored before timing correction.",
+        ),
         "unmapped": OBJECT,
     }
     return result(
@@ -230,6 +237,28 @@ def _plan() -> Schema:
             ),
             "snapshot_bytes": nullable(INTEGER),
             "result": nullable(ref("apply_result")),
+            "timing": described(
+                nullable(
+                    result(
+                        {
+                            "corrected": INTEGER,
+                            "not_corrected": array(
+                                result(
+                                    {
+                                        "reason": enum(*(r.value for r in Reason)),
+                                        "detail": nullable(STRING),
+                                        "tracks": INTEGER,
+                                        "text": STRING,
+                                    }
+                                )
+                            ),
+                        }
+                    )
+                ),
+                "How many tracks' cue and grid times were moved between the app's"
+                " timeline and the file's, and the others by reason; null when the plan"
+                " reads or writes no times.",
+            ),
         },
         description="A plan, as the tunedex-plan document of the command line.",
     )
@@ -573,6 +602,34 @@ def _plan_methods() -> dict[str, Method]:
                 }
             ),
             "Plan cleaning tags with fixes and rules (tunedex fix).",
+        ),
+        "plan.shift": (
+            params(
+                {
+                    "ms": described(
+                        NUMBER,
+                        "Milliseconds to move the times by: positive is later, negative"
+                        " earlier. Up to three decimals, and not zero.",
+                        minimum=-1000,
+                        maximum=1000,
+                    ),
+                    "where": described(
+                        array(STRING),
+                        'Where expressions that must all hold, such as "artist=Rødhåd".',
+                    ),
+                    "under": under("Only tracks under this folder."),
+                    "playlists": described(
+                        array(STRING),
+                        'Only tracks of these playlists or folders, by path such as "Sets/Friday".',
+                    ),
+                    "missing": described(
+                        BOOLEAN, "Only tracks whose file is not on this computer."
+                    ),
+                },
+                ("ms",),
+            ),
+            "Plan moving the cue, loop and grid times of the selected tracks; with no"
+            " filter, of every track (tunedex shift).",
         ),
         "plan.merge": (
             params(

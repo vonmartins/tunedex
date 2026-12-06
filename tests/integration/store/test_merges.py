@@ -119,7 +119,7 @@ def test_upgrade_from_version_six(tmp_path: Path) -> None:
     old_database(path, 6, [track])
 
     with Store.open(path) as store:
-        assert schema_version(store._db) == bundled_migrations()[-1].version == 7  # pyright: ignore[reportPrivateUsage]
+        assert schema_version(store._db) == bundled_migrations()[-1].version == 8  # pyright: ignore[reportPrivateUsage]
         assert store.get_track(track.id) == track
         assert (store.merged_paths(), store.not_duplicates()) == ({}, [])
 

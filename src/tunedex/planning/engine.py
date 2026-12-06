@@ -13,6 +13,7 @@ from pathlib import Path
 
 from send2trash import send2trash
 
+from tunedex import query
 from tunedex.adapters.contract import Adapter, ReadOptions, WriteOptions, WritePlan
 from tunedex.adapters.losses import display_name
 from tunedex.adapters.pathmap import PathMapping
@@ -43,9 +44,11 @@ from tunedex.planning.model import (
 from tunedex.planning.relocating import Progress, plan_relocate
 from tunedex.planning.renames import plan_renames
 from tunedex.planning.selection import covered, fingerprints, modified, resolve_paths, target_name
+from tunedex.planning.shifting import check_shift, format_shift, plan_shift
 from tunedex.planning.tagging import plan_write_tags
 from tunedex.planning.writer import DirectoryTracker, WriteFile, write_atomically
 from tunedex.renaming import DEFAULT_PATTERN, Pattern, PatternError, parse_pattern
+from tunedex.rules.conditions import Condition
 from tunedex.rules.ruleset import RuleSet
 from tunedex.snapshots import SnapshotStore
 from tunedex.snapshots.manifest import Rename
@@ -54,6 +57,8 @@ from tunedex.sources.folder_scan import quick_hash, scan_folder
 from tunedex.store import FileState, Store, StoreError
 from tunedex.store.operations import RefreshState, RelocateTrack
 from tunedex.tagwrite.writer import write_tags
+from tunedex.timing.apply import legacy_onto_file_timeline
+from tunedex.timing.report import TimingReport
 
 Confirm = Callable[[Plan], bool]
 """Asked with the plan before applying it; returns whether to go ahead."""
@@ -157,6 +162,7 @@ class Engine:
             rebased=imported.rebased,
             conflicts=imported.conflicts,
             warnings=imported.warnings,
+            timing=imported.timing,
         )
 
     def plan_fix(self, ruleset: RuleSet, under: str | os.PathLike[str] | None = None) -> Plan:
@@ -172,6 +178,40 @@ class Engine:
             action=LibraryAction(operations=fixed.operations, base_revision=revision),
             tracks=fixed.tracks,
             warnings=fixed.warnings,
+        )
+
+    def plan_shift(
+        self,
+        offset_us: int,
+        *,
+        where: Sequence[Condition] = (),
+        under: str | os.PathLike[str] | None = None,
+        playlists: Sequence[str] = (),
+        missing: bool = False,
+    ) -> Plan:
+        """Plan moving the cue, loop and grid times of the selected tracks by ``offset_us``.
+
+        Tracks are selected as the track list selects them; with no filter, all of them.
+        Raises ``ValueError`` for a shift of zero or of more than a second either way.
+        """
+        check_shift(offset_us)
+        revision = self.store.revision()
+        library = self.store.load_library()
+        tracks = query.select(
+            self.store,
+            where=where,
+            under=under,
+            playlists=playlists,
+            missing=missing,
+            library=library,
+        )
+        shifted = plan_shift(tracks, offset_us)
+        return Plan(
+            target=LIBRARY_TARGET,
+            title=f"shift times by {format_shift(offset_us)}",
+            action=LibraryAction(operations=shifted.operations, base_revision=revision),
+            tracks=shifted.tracks,
+            warnings=shifted.warnings,
         )
 
     def find_duplicates(self, under: str | os.PathLike[str] | None = None) -> tuple[Group, ...]:
@@ -261,7 +301,8 @@ class Engine:
             raise PlanError("choose either selected playlists or modified ones, not both")
         location = Path(location).absolute()
         path_mapping = path_mapping or PathMapping()
-        library = self.store.load_library()
+        # Targets are read on the files' timeline, so the library is compared on it too.
+        library = legacy_onto_file_timeline(self.store.load_library())
         target = target_name(adapter.name, location)
         capabilities = adapter.capabilities
 
@@ -314,6 +355,7 @@ class Engine:
             losses=write_plan.losses,
             warnings=(*write_plan.warnings, *read_warnings),
             conflicts=merge.conflicts,
+            timing=TimingReport.of(write_plan.timing.values()),
         )
 
     def plan_write_tags(self, under: str | os.PathLike[str] | None = None) -> Plan:

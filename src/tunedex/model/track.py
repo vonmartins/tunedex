@@ -57,6 +57,13 @@ INT_FIELDS: dict[str, tuple[int, int | None]] = {
 DATE_FIELDS = ("date_added", "date_modified", "release_date")
 
 
+FILE_TIMELINE = "file"
+"""Times in the audio itself, as the file's own header defines it."""
+TIMELINES = (FILE_TIMELINE, "mixxx", "rekordbox")
+"""The file's timeline, and the apps whose timeline a library from before timing
+correction can still hold."""
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Track:
     """A track in the canonical library.
@@ -111,6 +118,8 @@ class Track:
     tags: tuple[str, ...] = ()
     cues: tuple[Cue, ...] = ()
     beatgrid: BeatGrid | None = None
+    timeline: str = FILE_TIMELINE
+    """Which timeline the cue, loop and grid times are on: the file's, or an app's."""
     unmapped: Mapping[str, JSONValue] = field(default_factory=dict[str, JSONValue])
 
     def __post_init__(self) -> None:
@@ -137,6 +146,8 @@ class Track:
 
         set_field(self, "tags", _dedupe_tags(self.tags))
         set_field(self, "cues", _check_cues(self.cues))
+        if self.timeline not in TIMELINES:
+            raise ValidationError("Track", "timeline", f"must be one of {', '.join(TIMELINES)}")
         set_field(self, "unmapped", copy_unmapped(self.unmapped, entity="Track"))
 
 

@@ -24,6 +24,20 @@ Playlists = Annotated[
     ),
 ]
 
+Where = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--where",
+        "-w",
+        help="Only tracks where FIELD OP VALUE holds, such as bpm>=170 or title~remix."
+        " Operators: = != ~ !~ > >= < <=. Repeatable; all must hold.",
+        show_default=False,
+    ),
+]
+Missing = Annotated[
+    bool, typer.Option("--missing", help="Only tracks whose file is not on this computer.")
+]
+
 
 def _turn_color_off(value: bool) -> None:
     if value:

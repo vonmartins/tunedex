@@ -14,6 +14,8 @@ from tunedex.adapters.errors import AdapterError, AdapterReadError
 from tunedex.adapters.rekordbox import reader
 from tunedex.model.cue import CueKind
 from tunedex.model.library import Library
+from tunedex.timing.apply import onto_file_timeline
+from tunedex.timing.table import rekordbox_offsets
 
 CAPABILITIES = Capabilities(
     track_fields=frozenset(
@@ -71,7 +73,16 @@ class RekordboxAdapter:
         options = options or ReadOptions()
         rekordbox = reader.RekordboxReader(options.path_mapping)
         library = rekordbox.read(location)
-        return ReadResult(library=library, warnings=tuple(rekordbox.warnings), keys=rekordbox.keys)
+        product = reader.inspect(location)
+        offsets = rekordbox_offsets(product.name, product.version)
+        corrected = onto_file_timeline(library, offsets)
+        return ReadResult(
+            library=corrected.library,
+            warnings=tuple(rekordbox.warnings),
+            keys=rekordbox.keys,
+            timing=corrected.corrections,
+            offsets=offsets,
+        )
 
     def plan_write(
         self, library: Library, location: Path, options: WriteOptions | None = None

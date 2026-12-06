@@ -60,6 +60,7 @@ _TRACK_COLUMNS = (
     *DATE_FIELDS,
     "last_played",
     "unmapped",
+    "timeline",
 )
 _TRACK_SELECT = f"SELECT {', '.join(_TRACK_COLUMNS)} FROM tracks"
 _TRACK_INSERT = (
@@ -243,15 +244,15 @@ class Store:
                     " ON CONFLICT (name) DO UPDATE SET imported_at = excluded.imported_at",
                     (source, imported_at.isoformat()),
                 )
-            case AddImportedTrack(track, source, values, item_key):
+            case AddImportedTrack(track, source, values, item_key, timing):
                 self._insert_new_track(track)
-                self._put_source_values(source, track.id, values, item_key)
-            case UpdateImportedTrack(track, source, values, item_key):
+                self._put_source_values(source, track.id, values, item_key, timing)
+            case UpdateImportedTrack(track, source, values, item_key, timing):
                 self._replace_track(track)
-                self._put_source_values(source, track.id, values, item_key)
-            case RecordSourceValues(track_id, source, values, item_key):
+                self._put_source_values(source, track.id, values, item_key, timing)
+            case RecordSourceValues(track_id, source, values, item_key, timing):
                 self._require_track(track_id)
-                self._put_source_values(source, track_id, values, item_key)
+                self._put_source_values(source, track_id, values, item_key, timing)
             case ReplaceSourceFolder(source, folder):
                 self._replace_source_folder(source, folder)
             case JoinSourceItem(source, item_key, path, into):
@@ -373,8 +374,12 @@ class Store:
         track_id: TrackId,
         values: Mapping[str, JSONValue],
         item_key: str | None = None,
+        timing: Mapping[str, JSONValue] | None = None,
     ) -> None:
-        """Set a track's merge base; a given ``item_key`` links it (and only it) to the item."""
+        """Set a track's merge base and timing correction.
+
+        A given ``item_key`` links the track (and only it) to the item.
+        """
         if item_key is not None:
             self._db.execute(
                 "UPDATE source_values SET item_key = NULL"
@@ -382,15 +387,17 @@ class Store:
                 (source, item_key, str(track_id)),
             )
         self._db.execute(
-            "INSERT INTO source_values (source, track_id, field_values, item_key)"
-            " VALUES (?, ?, ?, ?) ON CONFLICT (source, track_id) DO UPDATE SET"
+            "INSERT INTO source_values (source, track_id, field_values, item_key, timing)"
+            " VALUES (?, ?, ?, ?, ?) ON CONFLICT (source, track_id) DO UPDATE SET"
             " field_values = excluded.field_values,"
-            " item_key = coalesce(excluded.item_key, source_values.item_key)",
+            " item_key = coalesce(excluded.item_key, source_values.item_key),"
+            " timing = excluded.timing",
             (
                 source,
                 str(track_id),
                 json.dumps(values, ensure_ascii=False, allow_nan=False),
                 item_key,
+                None if timing is None else json.dumps(timing, allow_nan=False),
             ),
         )
 
@@ -471,6 +478,14 @@ class Store:
             "SELECT track_id, field_values FROM source_values WHERE source = ?", (name,)
         ).fetchall()
         return {TrackId(uuid.UUID(track_id)): json.loads(values) for track_id, values in rows}
+
+    def source_timing(self, name: str) -> dict[TrackId, dict[str, JSONValue]]:
+        """The timing correction the last import from ``name`` applied, per track that had one."""
+        rows = self._db.execute(
+            "SELECT track_id, timing FROM source_values WHERE source = ? AND timing IS NOT NULL",
+            (name,),
+        ).fetchall()
+        return {TrackId(uuid.UUID(track_id)): json.loads(timing) for track_id, timing in rows}
 
     def source_links(self, name: str) -> dict[str, TrackId]:
         """Which track each item of source ``name`` was last imported into, by item key."""
@@ -947,6 +962,7 @@ def _track_row(track: Track) -> Row:
         *(_iso(getattr(track, name)) for name in DATE_FIELDS),
         _iso(track.last_played),
         _dump_unmapped(track.unmapped),
+        track.timeline,
     )
 
 
@@ -977,5 +993,6 @@ def _track_from_row(
         cues=tuple(cues.get(track_id, ())),
         beatgrid=None if grid is None else BeatGrid(markers=tuple(grid)),
         unmapped=_load_unmapped(values["unmapped"]),
+        timeline=values["timeline"],
         **fields,
     )
