@@ -44,7 +44,7 @@ from tunedex.store.operations import (
     ReplaceSourceFolder,
     UpdateImportedTrack,
 )
-from tunedex.timing.apply import legacy_offset, rebased, recorded
+from tunedex.timing.apply import found_elsewhere, legacy_offset, rebased, recorded
 from tunedex.timing.convert import move_values
 from tunedex.timing.report import TimingReport
 
@@ -120,13 +120,22 @@ def plan_import(
             merged=(merged_items, merged_paths),
         )
 
+    # Tracks found at a local path are corrected for the file there, not the source's.
+    corrections = dict(read.timing)
+    if read.offsets is not None:
+        for item, track in local.items():
+            before = corrections.get(item)
+            if before is not None:
+                local[item], corrections[item] = found_elsewhere(track, before, read.offsets)
+    imported = {item: c for item, c in corrections.items() if item not in skipped | joined.keys()}
+
     operations: list[ImportOperation] = []
     changes: list[TrackChange] = []
     conflicts: list[FieldConflict] = []
     warnings: list[str] = []
     rebased_count = 0
     stored_tracks = dict(library_tracks)
-    timings = {track_id: recorded(found) for track_id, found in read.timing.items()}
+    timings = {track_id: recorded(found) for track_id, found in imported.items()}
     ids: dict[TrackId, TrackId] = {}  # id in the read library -> id in tunedex
     matched: set[TrackId] = set()
     into_kept: list[tuple[Track, Track, str | None, dict[str, JSONValue]]] = []
@@ -141,7 +150,7 @@ def plan_import(
         if mine.timeline != FILE_TIMELINE:
             # Times from before timing correction: on the file's timeline from now on.
             # The base moves with them when they are on this source's timeline.
-            found = read.timing.get(theirs.id)
+            found = corrections.get(theirs.id)
             if mine.timeline == adapter.name and found is not None:
                 offset = found.offset_us
                 base = None if base is None else move_values(base, -offset)
@@ -232,7 +241,7 @@ def plan_import(
         conflicts=tuple(conflicts),
         warnings=(*read.warnings, *found_warnings, *warnings, *_missing_files(changes)),
         rebased=rebased_count,
-        timing=TimingReport.of(read.timing.values()),
+        timing=TimingReport.of(imported.values()),
     )
 
 

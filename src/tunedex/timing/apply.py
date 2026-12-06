@@ -125,6 +125,18 @@ def recorded(found: Correction) -> dict[str, JSONValue]:
     }
 
 
+def found_elsewhere(
+    track: Track, before: Correction, offsets: Offsets, cases: CaseReader = read_case
+) -> tuple[Track, Correction]:
+    """A read ``track``, corrected by ``before`` at its source path, now at a local path.
+
+    Its times are corrected again for the file at the new path.
+    """
+    timing, exists = cases(track.path_origin)
+    found = correction(offsets, timing, exists=exists)
+    return _moved(track, before.offset_us - found.offset_us), found
+
+
 def timeline_offsets(app: str) -> Offsets:
     """The offsets of the app whose timeline a library from before timing correction holds."""
     if app == "mixxx":

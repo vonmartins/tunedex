@@ -84,12 +84,14 @@ class MixxxAdapter:
         options = options or ReadOptions()
         mixxx = reader.MixxxReader(options.path_mapping)
         library = mixxx.read(location)
-        corrected = onto_file_timeline(library, mixxx_offsets())
+        offsets = mixxx_offsets()
+        corrected = onto_file_timeline(library, offsets)
         return ReadResult(
             library=corrected.library,
             warnings=tuple(mixxx.warnings),
             keys=mixxx.keys,
             timing=corrected.corrections,
+            offsets=offsets,
         )
 
     def plan_write(

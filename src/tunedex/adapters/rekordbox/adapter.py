@@ -74,12 +74,14 @@ class RekordboxAdapter:
         rekordbox = reader.RekordboxReader(options.path_mapping)
         library = rekordbox.read(location)
         product = reader.inspect(location)
-        corrected = onto_file_timeline(library, rekordbox_offsets(product.name, product.version))
+        offsets = rekordbox_offsets(product.name, product.version)
+        corrected = onto_file_timeline(library, offsets)
         return ReadResult(
             library=corrected.library,
             warnings=tuple(rekordbox.warnings),
             keys=rekordbox.keys,
             timing=corrected.corrections,
+            offsets=offsets,
         )
 
     def plan_write(
