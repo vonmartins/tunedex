@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/library.tracks.result.json",
+  "title": "A page of tracks, filtered and sorted.",
+  "description": "A page of the tunedex-tracks document, and how many tracks are selected in all.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "tunedex-tracks"
+    },
+    "version": {
+      "const": 1
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "defs.json#/$defs/track"
+      }
+    },
+    "total": {
+      "type": "integer",
+      "description": "How many tracks the filters select, before paging."
+    },
+    "offset": {
+      "type": "integer",
+      "description": "The page's offset, as asked."
+    }
+  },
+  "required": [
+    "format",
+    "offset",
+    "total",
+    "tracks",
+    "version"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.enrich.result.json",
+  "title": "Plan tags from MusicBrainz (tunedex enrich). Uses the network.",
+  "$ref": "defs.json#/$defs/planned"
+}

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/library.status.params.json",
+  "title": "The status summary: the tunedex-status document.",
+  "type": "object",
+  "properties": {},
+  "required": [],
+  "additionalProperties": false
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.enrich.params.json",
+  "title": "Plan tags from MusicBrainz (tunedex enrich). Uses the network.",
+  "type": "object",
+  "properties": {
+    "under": {
+      "type": "string",
+      "description": "Only the tracks under this folder."
+    },
+    "refresh": {
+      "type": "boolean",
+      "description": "Ask the services again, ignoring the cache."
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.scan.result.json",
+  "title": "Plan bringing the library in line with a music folder (tunedex scan).",
+  "$ref": "defs.json#/$defs/planned"
+}

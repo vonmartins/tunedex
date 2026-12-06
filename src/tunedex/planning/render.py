@@ -274,7 +274,7 @@ def to_json(plan: Plan, result: ApplyResult | None = None) -> dict[str, JSONValu
         "conflicts": [_conflict_json(c) for c in plan.conflicts],
         "tags": [_tags_json(t) for t in plan.tags],
         "snapshot_bytes": plan.snapshot_bytes,
-        "result": None if result is None else _result_json(result),
+        "result": None if result is None else apply_result_json(result),
     }
 
 
@@ -350,7 +350,7 @@ def _conflict_json(conflict: FieldConflict) -> dict[str, JSONValue]:
     }
 
 
-def _result_json(result: ApplyResult) -> dict[str, JSONValue]:
+def apply_result_json(result: ApplyResult) -> dict[str, JSONValue]:
     return {
         "status": result.status,
         "snapshot": result.snapshot,

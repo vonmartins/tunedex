@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/track.artwork.result.json",
+  "title": "The track's embedded cover, extracted into the home's artwork cache.",
+  "description": "The cached cover image, or all null when the file has no picture or is missing.",
+  "type": "object",
+  "properties": {
+    "path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The image file in the home's artwork cache; it never changes while it exists."
+    },
+    "media_type": {
+      "anyOf": [
+        {
+          "enum": [
+            "image/jpeg",
+            "image/png",
+            "image/gif",
+            "image/webp"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The kind of image, from its bytes."
+    },
+    "width": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Width in pixels, when the image header gives it."
+    },
+    "height": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Height in pixels, when the image header gives it."
+    }
+  },
+  "required": [
+    "height",
+    "media_type",
+    "path",
+    "width"
+  ],
+  "additionalProperties": false
+}

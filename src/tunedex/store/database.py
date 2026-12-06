@@ -51,6 +51,28 @@ def open_database(path: Path, migrations: Sequence[Migration] | None = None) -> 
     return connection
 
 
+def open_read_only(path: Path, *, busy_timeout_ms: int = 5000) -> sqlite3.Connection:
+    """Open the existing database at ``path`` for reading only, never writing to it.
+
+    The database must be at the latest schema: open it once for writing to migrate it.
+    A reader waits up to ``busy_timeout_ms`` for a writer's commit to finish.
+    """
+    latest = bundled_migrations()[-1].version
+    _inspect(path, latest)
+    try:
+        connection = sqlite3.connect(
+            f"{path.resolve().as_uri()}?mode=ro", uri=True, isolation_level=None
+        )
+    except sqlite3.Error as error:
+        raise StoreError(f"cannot open {path}: {error}") from error
+    connection.execute(f"PRAGMA busy_timeout = {int(busy_timeout_ms)}")
+    (version,) = connection.execute("PRAGMA user_version").fetchone()
+    if version != latest:
+        connection.close()
+        raise StoreError(f"{path} needs an upgrade: open it with tunedex once to migrate it")
+    return connection
+
+
 @contextlib.contextmanager
 def transaction(connection: sqlite3.Connection) -> Generator[sqlite3.Connection]:
     """Run the block in one write transaction: all of it is committed, or none of it."""

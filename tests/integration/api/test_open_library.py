@@ -55,7 +55,8 @@ def test_planning_creates_nothing_and_applying_creates_the_library(
 def test_import_does_not_load_the_command_line() -> None:
     code = (
         "import sys, tunedex\n"
-        "print(sorted(m for m in sys.modules if m == 'typer' or m.startswith('tunedex.cli')))"
+        "print(sorted(m for m in sys.modules"
+        " if m in ('typer', 'jsonschema') or m.startswith('tunedex.cli')))"
     )
     result = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, check=True

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/rpc.hello.result.json",
+  "title": "Start the session: required before any other method.",
+  "description": "The server's protocol version (MAJOR.MINOR.PATCH), the tunedex version, the home, and what it offers.",
+  "type": "object",
+  "properties": {
+    "protocol": {
+      "type": "string",
+      "description": "The server's protocol version, MAJOR.MINOR.PATCH."
+    },
+    "tunedex": {
+      "type": "string",
+      "description": "The tunedex version."
+    },
+    "home": {
+      "type": "string",
+      "description": "The home the server serves."
+    },
+    "library_exists": {
+      "type": "boolean",
+      "description": "Whether the home has a library yet."
+    },
+    "methods": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Every method the server offers."
+    },
+    "notifications": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Every notification of the protocol."
+    }
+  },
+  "required": [
+    "home",
+    "library_exists",
+    "methods",
+    "notifications",
+    "protocol",
+    "tunedex"
+  ],
+  "additionalProperties": false
+}

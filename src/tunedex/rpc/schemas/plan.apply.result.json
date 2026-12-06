@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.apply.result.json",
+  "title": "Apply a kept plan, once the user confirmed it.",
+  "$ref": "defs.json#/$defs/apply_result"
+}

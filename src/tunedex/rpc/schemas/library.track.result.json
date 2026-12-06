@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/library.track.result.json",
+  "title": "One track with its playlists and sources: the tunedex-track document.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "tunedex-track"
+    },
+    "version": {
+      "const": 1
+    },
+    "track": {
+      "$ref": "defs.json#/$defs/track"
+    },
+    "present": {
+      "type": "boolean"
+    },
+    "playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "format",
+    "playlists",
+    "present",
+    "sources",
+    "track",
+    "version"
+  ],
+  "additionalProperties": false
+}

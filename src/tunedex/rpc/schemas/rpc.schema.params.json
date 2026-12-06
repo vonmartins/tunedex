@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/rpc.schema.params.json",
+  "title": "The JSON Schemas of a method or notification.",
+  "type": "object",
+  "properties": {
+    "method": {
+      "type": "string",
+      "description": "A method or notification name.",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "method"
+  ],
+  "additionalProperties": false
+}

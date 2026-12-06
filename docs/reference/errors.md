@@ -34,6 +34,8 @@ With `--json`, standard output stays empty and standard error holds one JSON doc
 | `invalid_argument` | An argument has a valid form but cannot be used, such as a folder that does not exist or contradictory options. |
 | `not_found` | A track, snapshot or file named in the command does not exist. |
 | `needs_yes` | A command would ask for confirmation, but standard input is not a terminal. Pass `--yes`. |
+| `needs_confirmation` | `tunedex rpc`: `plan.apply` without `confirm: true`. Nothing was written. |
+| `unknown_plan` | `tunedex rpc`: `plan.apply` names a plan the server does not keep: it was applied already, discarded, or made before the server started. Make the plan again. |
 | `unknown_playlist` | `--playlist` names no playlist or folder. The message suggests close names. |
 | `stale_target` | A file the plan would write changed after the plan was made. Nothing was written; make the plan again. |
 | `apply_failed` | Writing failed after it started. See [below](#apply_failed). |
@@ -70,3 +72,19 @@ The error document has three more fields:
 | `target` | The [target](json.md#tunedex-plan) that was being written. |
 | `snapshot` | The snapshot taken before writing. |
 | `restored` | `true` when tunedex put the target back as it was. `false` when it could not: restore it with `tunedex snapshot restore <target> <snapshot> --apply`. |
+
+## `tunedex rpc` errors
+
+Over [`tunedex rpc`](../guides/from-another-program.md#with-tunedex-rpc), errors are JSON-RPC error objects. An expected failure has code `-32001`, and its `data` is the same object as the command line's JSON error above, with its `code` and, for `apply_failed`, the same three fields.
+
+| Code | Meaning |
+|---|---|
+| `-32700` | Parse error: a line is not JSON. Its `id` is `null`. |
+| `-32600` | Invalid request: not a JSON-RPC 2.0 request object. |
+| `-32601` | Method not found. |
+| `-32602` | Invalid params: they do not match the method's schema. The message names the parameter. |
+| `-32603` | Internal error: a bug in tunedex. The details go to standard error, and the server keeps serving. |
+| `-32001` | Operation failed: an expected failure. Read `data.code`. |
+| `-32002` | Handshake required: call `rpc.hello` first. |
+| `-32003` | Unsupported protocol: the server speaks another major version. `data.protocol` is its version. |
+| `-32800` | Cancelled: the request was cancelled with `$/cancel`. Nothing it did was kept. |

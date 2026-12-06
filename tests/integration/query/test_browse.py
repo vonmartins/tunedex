@@ -9,7 +9,16 @@ from tunedex.model.library import Library
 from tunedex.model.playlist import Folder, MatchMode, Playlist, Rule, Smartlist
 from tunedex.model.track import Track
 from tunedex.planning import UnknownPlaylistError
-from tunedex.query import parse_where, playlist_tree, select, status, track_view
+from tunedex.query import (
+    Sort,
+    parse_where,
+    playlist_tree,
+    select,
+    select_page,
+    status,
+    track_view,
+)
+from tunedex.rules import RuleError
 from tunedex.snapshots import SnapshotStore
 from tunedex.store import NotFoundError, Store
 from tunedex.store.operations import RecordSourceValues, RegisterSource
@@ -145,3 +154,117 @@ def test_playlist_tree(library: Store) -> None:
         (1, "Saturday", "playlist", 2),
         (0, "Fast", "smartlist", 1),
     ]
+
+
+def test_sorted_by_bpm_descending_puts_tracks_without_bpm_last(
+    store: Store, tmp_path: Path
+) -> None:
+    store.replace_library(
+        Library.build(
+            [
+                Track(path_origin=str(tmp_path / "a.mp3"), title="none"),
+                Track(path_origin=str(tmp_path / "b.mp3"), title="128", bpm=128.0),
+                Track(path_origin=str(tmp_path / "c.mp3"), title="140", bpm=140.0),
+            ],
+            (),
+        )
+    )
+
+    down = select(store, sort=Sort("bpm", descending=True))
+    up = select(store, sort=Sort("bpm"))
+
+    assert titles(down) == ["140", "128", "none"]
+    assert titles(up) == ["128", "140", "none"]
+
+
+def test_sort_by_text_ignores_case_and_ties_keep_the_default_order(library: Store) -> None:
+    assert titles(select(library, sort=Sort("genre"))) == ["Glow", "Fall", "Rise"]
+    assert titles(select(library, sort=Sort("genre", descending=True))) == [
+        "Fall",
+        "Rise",
+        "Glow",
+    ]
+    assert titles(select(library, sort=Sort("artist"))) == ["Fall", "Glow", "Rise"]
+
+
+def test_sort_by_key_follows_open_key(store: Store, tmp_path: Path) -> None:
+    from tunedex.model.key import parse_open_key
+
+    store.replace_library(
+        Library.build(
+            [
+                Track(path_origin=str(tmp_path / f"{k}.mp3"), title=k, key=parse_open_key(k))
+                for k in ("10m", "2d", "2m", "1d")
+            ],
+            (),
+        )
+    )
+
+    assert titles(select(store, sort=Sort("key"))) == ["1d", "2d", "2m", "10m"]
+
+
+def test_unknown_sort_field_is_named(library: Store) -> None:
+    with pytest.raises(RuleError, match="colour_of_sky"):
+        select(library, sort=Sort("colour_of_sky"))
+
+
+def _many(store: Store, tmp_path: Path, count: int) -> None:
+    store.replace_library(
+        Library.build(
+            [
+                Track(path_origin=str(tmp_path / f"{n:03}.mp3"), title=f"{n:03}")
+                for n in range(count)
+            ],
+            (),
+        )
+    )
+
+
+def test_last_page_has_the_rest_and_the_total(store: Store, tmp_path: Path) -> None:
+    _many(store, tmp_path, 120)
+
+    page = select_page(store, offset=100, limit=50)
+
+    assert [t.title for t in page.tracks] == [f"{n:03}" for n in range(100, 120)]
+    assert page.total == 120
+
+
+def test_page_past_the_end_is_empty(store: Store, tmp_path: Path) -> None:
+    _many(store, tmp_path, 120)
+
+    page = select_page(store, offset=500)
+
+    assert page.tracks == ()
+    assert page.total == 120
+
+
+@pytest.mark.parametrize(("offset", "limit"), [(-1, None), (0, 0)])
+def test_bad_paging_is_an_error(library: Store, offset: int, limit: int | None) -> None:
+    with pytest.raises(ValueError, match=r"offset|limit"):
+        select_page(library, offset=offset, limit=limit)
+
+
+@pytest.mark.parametrize(
+    "filters",
+    [
+        {},
+        {"under": "music/techno"},
+        {"playlists": ["Sets/Friday"]},
+        {"where": ["bpm>125"]},
+        {"sort": Sort("bpm", descending=True)},
+    ],
+)
+def test_selecting_from_a_loaded_library_is_the_same(
+    library: Store, tmp_path: Path, filters: dict[str, object]
+) -> None:
+    given = dict(filters)
+    if "under" in given:
+        given["under"] = tmp_path / str(given["under"])
+    if "where" in given:
+        given["where"] = [parse_where(str(w)) for w in given["where"]]  # pyright: ignore[reportGeneralTypeIssues]
+
+    read = select(library, **given)  # pyright: ignore[reportArgumentType]
+    loaded = select(library, library=library.load_library(), **given)  # pyright: ignore[reportArgumentType]
+
+    assert [t.id for t in loaded] == [t.id for t in read]
+    assert read

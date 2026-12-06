@@ -1,0 +1,573 @@
+# Protocol
+
+The methods and notifications of
+[`tunedex rpc`](../guides/from-another-program.md#with-tunedex-rpc),
+protocol version **1.0.0**. This page is generated from the JSON Schemas
+that ship with tunedex; `rpc.schema` returns the same schemas. Every request may also
+fail with the protocol's own errors: parse error, invalid request, method not found,
+invalid params, handshake required and internal error (see
+[Errors](errors.md#tunedex-rpc-errors)).
+
+Parameters not listed are refused. Results can gain fields in later minor versions:
+ignore the ones you do not know. Documents such as `tunedex-plan` are described in
+[JSON formats](json.md).
+
+## Methods
+
+### `rpc.hello`
+
+Start the session: required before any other method.
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `protocol` | string | yes | The protocol major version the client speaks, such as "1". |
+
+**Result**
+
+The server's protocol version (MAJOR.MINOR.PATCH), the tunedex version, the home, and what it offers.
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `protocol` | string | yes | The server's protocol version, MAJOR.MINOR.PATCH. |
+| `tunedex` | string | yes | The tunedex version. |
+| `home` | string | yes | The home the server serves. |
+| `library_exists` | boolean | yes | Whether the home has a library yet. |
+| `methods` | array of string | yes | Every method the server offers. |
+| `notifications` | array of string | yes | Every notification of the protocol. |
+
+**Errors:** unsupported protocol (`-32003`).
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "rpc.hello", "params": {"protocol": "1"}}
+```
+
+### `rpc.schema`
+
+The JSON Schemas of a method or notification.
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `method` | string | yes | A method or notification name. |
+
+**Result**
+
+The JSON Schemas of the method's params and result (none for notifications), and defs.json, which they reference.
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `params` | object | yes | The schema of the params. |
+| `result` | object | no | The schema of the result; absent for notifications. |
+| `defs` | object | yes | defs.json, which both reference. |
+
+**Errors:** invalid params (`-32602`) for a name the server does not know.
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "rpc.schema", "params": {"method": "library.tracks"}}
+```
+
+### `library.status`
+
+The status summary: the tunedex-status document.
+
+**Parameters**
+
+None.
+
+**Result**
+
+The [`tunedex-status`](json.md#tunedex-status) document.
+
+**Errors:** none beyond the protocol's.
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "library.status", "params": {}}
+```
+
+### `library.revision`
+
+The library's revision; it grows with every change. Poll it to know when to read again.
+
+**Parameters**
+
+None.
+
+**Result**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `revision` | integer | yes | The current revision. |
+
+**Errors:** none beyond the protocol's.
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "library.revision", "params": {}}
+```
+
+### `library.playlists`
+
+The playlist tree, depth first: the tunedex-playlists document.
+
+**Parameters**
+
+None.
+
+**Result**
+
+The [`tunedex-playlists`](json.md#tunedex-playlists) document.
+
+**Errors:** none beyond the protocol's.
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "library.playlists", "params": {}}
+```
+
+### `library.tracks`
+
+A page of tracks, filtered and sorted.
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `where` | array of string | no | Where expressions that must all hold, such as "bpm>=125". |
+| `under` | string | no | Only tracks under this folder. |
+| `playlists` | array of string | no | Only tracks of these playlists or folders, by path such as "Sets/Friday". |
+| `missing` | boolean | no | Only tracks whose file is not on this computer. |
+| `sort` | object | no | The order; by default artist, title, path. |
+| `sort.field` | string | yes | A track field, as in where expressions. |
+| `sort.descending` | boolean | no | Largest first. Tracks without a value come last either way. |
+| `offset` | integer (at least 0) | no | Position of the first track of the page, from 0. |
+| `limit` | integer (at least 1, at most 5000) | no | Tracks in the page; 500 by default. |
+
+**Result**
+
+A page of the tunedex-tracks document, and how many tracks are selected in all.
+
+The [`tunedex-tracks`](json.md#tunedex-tracks) document.
+
+With these fields too:
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `total` | integer | yes | How many tracks the filters select, before paging. |
+| `offset` | integer | yes | The page's offset, as asked. |
+
+**Errors:** operation failed (`-32001`) with `not_found`, `invalid_rule` or `unknown_playlist`.
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "library.tracks", "params": {"where": ["genre=Techno", "bpm>=125"], "sort": {"field": "bpm", "descending": true}, "offset": 0, "limit": 100}}
+```
+
+### `library.track`
+
+One track with its playlists and sources: the tunedex-track document.
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `track` | string | yes | The track's id or the path of its file. |
+
+**Result**
+
+The [`tunedex-track`](json.md#tunedex-track) document.
+
+**Errors:** operation failed (`-32001`) with `not_found`.
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "library.track", "params": {"track": "/home/me/Music/techno/a.flac"}}
+```
+
+### `track.artwork`
+
+The track's embedded cover, extracted into the home's artwork cache.
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `track` | string | yes | The track's id or the path of its file. |
+
+**Result**
+
+The cached cover image, or all null when the file has no picture or is missing.
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `path` | string or null | yes | The image file in the home's artwork cache; it never changes while it exists. |
+| `media_type` | `"image/jpeg"` \| `"image/png"` \| `"image/gif"` \| `"image/webp"` or null | yes | The kind of image, from its bytes. |
+| `width` | integer or null | yes | Width in pixels, when the image header gives it. |
+| `height` | integer or null | yes | Height in pixels, when the image header gives it. |
+
+**Errors:** operation failed (`-32001`) with `not_found` for an unknown track.
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "track.artwork", "params": {"track": "5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"}}
+```
+
+### `plan.scan`
+
+Plan bringing the library in line with a music folder (tunedex scan).
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `folder` | string | yes | The music folder. |
+
+**Result**
+
+A `planned` (see [Shared types](#shared-types)).
+
+**Errors:** operation failed (`-32001`) with the codes of the matching command, such as `not_found`; cancelled (`-32800`).
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "plan.scan", "params": {"folder": "/home/me/Music"}}
+```
+
+### `plan.import`
+
+Plan importing another app's library (tunedex import).
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `source` | `"mixxx"` \| `"rekordbox"` \| `"beets"` | yes | The app to import from. |
+| `location` | string | no | Mixxx: mixxxdb.sqlite or its folder; Rekordbox: the XML export (required); beets: its library.db. Default: the app's own. |
+| `find_in` | string | no | Look for missing files in this folder; only the found tracks are imported. |
+| `music_dir` | string | no | beets only: its music folder, for relative paths. |
+
+**Result**
+
+A `planned` (see [Shared types](#shared-types)).
+
+**Errors:** operation failed (`-32001`) with the codes of the matching command, such as `not_found`; cancelled (`-32800`).
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "plan.import", "params": {"source": "rekordbox", "location": "/home/me/rekordbox.xml"}}
+```
+
+### `plan.fix`
+
+Plan cleaning tags with fixes and rules (tunedex fix).
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `rules` | string | no | A rules file. Default: rules.yaml in the home, else the bundled fixes. |
+| `only` | array of string | no | Only these fix or rule ids. |
+| `under` | string | no | Only the tracks under this folder. |
+
+**Result**
+
+A `planned` (see [Shared types](#shared-types)).
+
+**Errors:** operation failed (`-32001`) with the codes of the matching command, such as `not_found`; cancelled (`-32800`).
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "plan.fix", "params": {"only": ["remove_urls"]}}
+```
+
+### `plan.merge`
+
+Plan merging duplicates (tunedex dupes --merge).
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `keep` | array of string | no | Keep these tracks in their groups. |
+| `skip` | array of string | no | Leave the groups of these tracks unmerged. |
+| `ignore` | array of string | no | Mark the groups of these tracks as not duplicates. |
+| `keep_files` | boolean | no | Move no file to the trash. |
+| `under` | string | no | Only the groups with a track under this folder. |
+
+**Result**
+
+A `planned` (see [Shared types](#shared-types)).
+
+**Errors:** operation failed (`-32001`) with the codes of the matching command, such as `not_found`; cancelled (`-32800`).
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "plan.merge", "params": {"keep": ["/home/me/Music/a.flac"], "keep_files": false}}
+```
+
+### `plan.relocate`
+
+Plan new paths for tracks whose files moved (tunedex relocate).
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `folder` | string | yes | Where to look for the missing files. |
+
+**Result**
+
+A `planned` (see [Shared types](#shared-types)).
+
+**Errors:** operation failed (`-32001`) with the codes of the matching command, such as `not_found`; cancelled (`-32800`).
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "plan.relocate", "params": {"folder": "/media/disk/Music"}}
+```
+
+### `plan.enrich`
+
+Plan tags from MusicBrainz (tunedex enrich). Uses the network.
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `under` | string | no | Only the tracks under this folder. |
+| `refresh` | boolean | no | Ask the services again, ignoring the cache. |
+
+**Result**
+
+A `planned` (see [Shared types](#shared-types)).
+
+**Errors:** operation failed (`-32001`) with the codes of the matching command, such as `not_found`; cancelled (`-32800`).
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "plan.enrich", "params": {"under": "/home/me/Music/new"}}
+```
+
+### `plan.export`
+
+Plan writing the library to another app (tunedex export).
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `target` | `"m3u"` \| `"mixxx"` | yes | The format or app to export to. |
+| `location` | string | no | M3U: the folder (required); Mixxx: mixxxdb.sqlite or its folder, default Mixxx's own. |
+| `playlists` | array of string | no | Only these playlists or folders. |
+| `modified_only` | boolean | no | Only playlists changed since the last export there. |
+| `relative_paths` | boolean | no | M3U only: track paths relative to each playlist file. |
+
+**Result**
+
+A `planned` (see [Shared types](#shared-types)).
+
+**Errors:** operation failed (`-32001`) with the codes of the matching command, such as `not_found`; cancelled (`-32800`).
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "plan.export", "params": {"target": "mixxx", "modified_only": true}}
+```
+
+### `plan.write_tags`
+
+Plan writing the library's tags into the audio files (tunedex write-tags).
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `under` | string | no | Only the tracks under this folder. |
+
+**Result**
+
+A `planned` (see [Shared types](#shared-types)).
+
+**Errors:** operation failed (`-32001`) with the codes of the matching command, such as `not_found`; cancelled (`-32800`).
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "plan.write_tags", "params": {"under": "/home/me/Music/new"}}
+```
+
+### `plan.rename`
+
+Plan renaming files from their tags (tunedex rename).
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `pattern` | string | no | A file name pattern. Default: the rules file's, else "{artist} - {title}". |
+| `under` | string | no | Only the tracks under this folder. |
+
+**Result**
+
+A `planned` (see [Shared types](#shared-types)).
+
+**Errors:** operation failed (`-32001`) with the codes of the matching command, such as `not_found`; cancelled (`-32800`).
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "plan.rename", "params": {"pattern": "{artist} - {title}"}}
+```
+
+### `plan.apply`
+
+Apply a kept plan, once the user confirmed it.
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `plan_id` | string | yes | The id a plan.* method returned. |
+| `confirm` | boolean | yes | Must be true: the user confirmed this plan. |
+
+**Result**
+
+A `apply_result` (see [Shared types](#shared-types)).
+
+**Errors:** operation failed (`-32001`) with `needs_confirmation`, `unknown_plan`, `stale_target` or `apply_failed`; cancelled (`-32800`).
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "plan.apply", "params": {"plan_id": "9f3b2c1d0e4a5b6c", "confirm": true}}
+```
+
+## Notifications
+
+### `$/progress`
+
+Progress of a running request.
+
+Sent by the server while a request runs: files seen in a folder walk, tracks enriched, or files written.
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | string or integer | yes | The id of the running request. |
+| `stage` | `"files"` \| `"tracks"` \| `"files_written"` | yes | What is counted. |
+| `done` | integer | yes | How many so far. |
+| `total` | integer | no | How many in all, when known. |
+| `folder` | string | no | The folder being walked, for files. |
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "method": "$/progress", "params": {"id": 7, "stage": "files", "done": 250, "folder": "/home/me/Music"}}
+```
+
+### `$/cancel`
+
+Sent by the client to cancel a running plan or apply request.
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | string or integer | yes | The id of the request to cancel. |
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "method": "$/cancel", "params": {"id": 7}}
+```
+
+## Shared types
+
+### `key`
+
+As in the [`tunedex-tracks`](json.md#tunedex-tracks) document.
+
+### `cue`
+
+As in the [`tunedex-tracks`](json.md#tunedex-tracks) document.
+
+### `beatgrid`
+
+As in the [`tunedex-tracks`](json.md#tunedex-tracks) document.
+
+### `track`
+
+As in the [`tunedex-tracks`](json.md#tunedex-tracks) document.
+
+### `tree_node`
+
+A folder, playlist or smartlist; tracks is null for folders.
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `name` | string | yes | The node's name. |
+| `kind` | `"folder"` \| `"playlist"` \| `"smartlist"` | yes |  |
+| `depth` | integer | yes | 0 at the top of the tree. |
+| `tracks` | integer or null | yes | Tracks of a playlist or smartlist. |
+| `path` | string | yes | The path to give as a playlist filter, such as Sets/Friday. |
+
+### `apply_result`
+
+What applying a plan did.
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `status` | `"applied"` \| `"declined"` \| `"nothing"` | yes | applied, or nothing for an empty plan. |
+| `snapshot` | string or null | yes | The snapshot taken before writing. |
+| `files_written` | integer | yes | Audio files whose tags were written. |
+| `operations_applied` | integer | yes | Changes made to the library. |
+| `files_trashed` | integer | yes | Files moved to the system trash. |
+| `files_renamed` | integer | yes | Files renamed. |
+| `warnings` | array of string | yes | Problems that did not stop the apply. |
+
+### `field_change`
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `field` | string | yes |  |
+| `before` | any value | yes |  |
+| `after` | any value | yes |  |
+| `by` | string or null | yes |  |
+
+### `plan`
+
+As in the [`tunedex-plan`](json.md#tunedex-plan) document.
+
+### `planned`
+
+A kept plan: apply it with plan.apply and its plan_id.
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `plan_id` | string | yes | The id to give plan.apply. |
+| `plan` | `plan` | yes | The plan, to show to the user. |
+
+### `error_data`
+
+The data of an operation-failed error: the command line's JSON error.
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `code` | string | yes | The stable error code, as in the command line's JSON errors. |
+| `message` | string | yes | For people; may change. |

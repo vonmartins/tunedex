@@ -45,6 +45,14 @@ help, arguments or options, regenerate it:
 uv run typer tunedex.cli utils docs --name tunedex --title Commands --output docs/reference/cli.md
 ```
 
+The `tunedex rpc` protocol is defined in `scripts/rpc_schemas.py`. After changing a
+method, write its JSON Schemas and the protocol reference page again:
+
+```sh
+uv run python scripts/rpc_schemas.py src/tunedex/rpc/schemas
+uv run python scripts/rpc_reference.py docs/reference/rpc.md
+```
+
 A change to a `--json` document, an error code or a public Python name needs its
 reference page updated in the same pull request.
 

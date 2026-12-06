@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.merge.params.json",
+  "title": "Plan merging duplicates (tunedex dupes --merge).",
+  "type": "object",
+  "properties": {
+    "keep": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Keep these tracks in their groups."
+    },
+    "skip": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Leave the groups of these tracks unmerged."
+    },
+    "ignore": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Mark the groups of these tracks as not duplicates."
+    },
+    "keep_files": {
+      "type": "boolean",
+      "description": "Move no file to the trash."
+    },
+    "under": {
+      "type": "string",
+      "description": "Only the groups with a track under this folder."
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

@@ -1,15 +1,16 @@
 # Using tunedex from another program
 
-A TUI, a desktop app, a web front end or a script can build on tunedex in two ways:
+A TUI, a desktop app, a web front end or a script can build on tunedex in three ways:
 
-- **From any language**, run the `tunedex` commands with `--json` and read their output.
+- **From any language**, run the `tunedex` commands with `--json` and read their output. Best for scripts.
+- **From an app in any language**, start one `tunedex rpc` process and talk to it over its standard input and output. Best for apps that stay open: the library is opened once, you get progress and can cancel, and you can browse while a long operation runs.
 - **From Python**, import `tunedex` and call its [API](../reference/python-api.md).
 
-Both give the same guarantees as the command line: nothing is written without a plan, a snapshot and a confirmation.
+All three give the same guarantees as the command line: nothing is written without a plan, a snapshot and a confirmation.
 
 ## With `--json`
 
-Every command accepts `--json`. Standard output then holds exactly one JSON document, whose `format` and `version` name its shape. The [JSON formats](../reference/json.md) reference describes each one.
+Every command except `rpc` accepts `--json`. Standard output then holds exactly one JSON document, whose `format` and `version` name its shape. The [JSON formats](../reference/json.md) reference describes each one.
 
 ```console
 $ tunedex list --where "bpm>=170" --json
@@ -60,6 +61,121 @@ tunedex dupes --merge --keep ~/Music/a.flac --skip ~/Music/c.mp3 --ignore ~/Musi
 ### Using the right library
 
 Pass `--home PATH` before the command, or set `TUNEDEX_HOME`, to choose the [home](../reference/environment.md). Without either, tunedex uses the user's default home, the same one the user's own `tunedex` commands use.
+
+## With `tunedex rpc`
+
+`tunedex rpc` serves the library of a home to one app, as [JSON-RPC 2.0](https://www.jsonrpc.org/specification) messages: one JSON object per line, UTF-8, on the process's standard input and output. The app starts the process, keeps it running, and closes its standard input to stop it. Standard output carries only protocol messages; anything the app should log comes on standard error. The [Protocol](../reference/rpc.md) reference lists every method.
+
+### Starting and the handshake
+
+Start `tunedex rpc`, with `--home` before `rpc` to choose the [home](../reference/environment.md). The first request must be `rpc.hello`, naming the protocol major version the app speaks:
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "rpc.hello", "params": {"protocol": "1"}}
+```
+
+```json
+{"jsonrpc": "2.0", "id": 1, "result": {"protocol": "1.0.0", "tunedex": "0.2.0", "home": "/home/me/.local/share/tunedex", "library_exists": true, "methods": ["rpc.hello", "rpc.schema", "library.status"], "notifications": ["$/progress", "$/cancel"]}}
+```
+
+A server that speaks another major version answers with an error. Within a major version, methods and result fields are only added: ignore the fields you do not know.
+
+### Browsing
+
+`library.tracks` takes the same filters as `tunedex list`, plus a sort and a page:
+
+```json
+{"jsonrpc": "2.0", "id": 2, "method": "library.tracks", "params": {"where": ["bpm>=125"], "sort": {"field": "bpm", "descending": true}, "offset": 0, "limit": 200}}
+```
+
+The result has the page's tracks and `total`, the number of tracks the filters select. A page holds 500 tracks by default and at most 5000. `library.playlists` gives the playlist tree and `library.track` one track with its playlists.
+
+To know when to read again, poll `library.revision`: the number grows with every change to the library, also changes made by the command line.
+
+### Covers
+
+`track.artwork` gives the path of the track's cover, extracted once from the audio file into the home's `cache/artwork` folder, with its media type and size. Load the image from that path. A track without a picture gives `null` values, not an error. Identical covers, such as an album's, share one file.
+
+### Planning, confirming and applying
+
+Each operation of the command line has a `plan.*` method that writes nothing and keeps the plan: `plan.scan`, `plan.import`, `plan.fix`, `plan.merge`, `plan.relocate`, `plan.enrich`, `plan.export`, `plan.write_tags` and `plan.rename`. Its result is a `plan_id` and the plan as a [`tunedex-plan`](../reference/json.md#tunedex-plan) document, to show to the user:
+
+```json
+{"jsonrpc": "2.0", "id": 3, "method": "plan.scan", "params": {"folder": "/home/me/Music"}}
+```
+
+When the user accepts, apply the plan by its id. `confirm` must be `true`:
+
+```json
+{"jsonrpc": "2.0", "id": 4, "method": "plan.apply", "params": {"plan_id": "9f3b2c1d0e4a5b6c", "confirm": true}}
+```
+
+The result says what was done and names the snapshot taken before writing. A plan is forgotten once applied. The server keeps the last 16 plans it made; plans are lost when it stops. If the library or the target changed since the plan was made, applying fails with `stale_target` and writes nothing: make the plan again.
+
+### Progress and cancelling
+
+While a plan or an apply runs, the server sends `$/progress` notifications, at most ten a second, with the request's `id`:
+
+```json
+{"jsonrpc": "2.0", "method": "$/progress", "params": {"id": 3, "stage": "files", "done": 250, "folder": "/home/me/Music"}}
+```
+
+To cancel it, send `$/cancel` with the request's id. The request is answered with the cancelled error (`-32800`), and the library and the files stay as they were: tag writes already done are restored from the snapshot. Cancelling takes effect at the operation's next progress report.
+
+```json
+{"jsonrpc": "2.0", "method": "$/cancel", "params": {"id": 3}}
+```
+
+Plans and applies run one at a time, in the order they were sent. Reads keep answering meanwhile, and see the library as it was before the running apply.
+
+### Errors
+
+An expected failure is a JSON-RPC error with code `-32001`, whose `data` is the command line's [JSON error](../reference/errors.md#error-codes): read `data.code`. The other codes are listed in [Errors](../reference/errors.md#tunedex-rpc-errors).
+
+```json
+{"jsonrpc": "2.0", "id": 3, "error": {"code": -32001, "message": "/home/me/Musc does not exist", "data": {"code": "not_found", "message": "/home/me/Musc does not exist"}}}
+```
+
+### Types from the schemas
+
+Every method's params and result, and every notification, has a JSON Schema. `rpc.schema` returns them, with the shared `defs.json` they reference. Generate your app's types from them, for example with `json-schema-to-typescript`, instead of writing them by hand.
+
+### A small client in Node
+
+```js
+import { spawn } from "node:child_process";
+import readline from "node:readline";
+
+const engine = spawn("tunedex", ["rpc"], { stdio: ["pipe", "pipe", "inherit"] });
+const waiting = new Map();
+let nextId = 1;
+
+readline.createInterface({ input: engine.stdout }).on("line", (line) => {
+  const message = JSON.parse(line);
+  if (message.id === undefined) {
+    console.log("progress", message.params);  // $/progress
+  } else {
+    const { resolve, reject } = waiting.get(message.id);
+    waiting.delete(message.id);
+    message.error ? reject(message.error) : resolve(message.result);
+  }
+});
+
+function call(method, params = {}) {
+  const id = nextId++;
+  engine.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+  return new Promise((resolve, reject) => waiting.set(id, { resolve, reject }));
+}
+
+await call("rpc.hello", { protocol: "1" });
+const page = await call("library.tracks", { sort: { field: "bpm" }, limit: 50 });
+console.log(page.total, page.tracks.map((t) => t.title));
+const { plan_id, plan } = await call("plan.scan", { folder: "/home/me/Music" });
+if (!plan.empty /* and the user accepted */) {
+  console.log(await call("plan.apply", { plan_id, confirm: true }));
+}
+engine.stdin.end();
+```
 
 ## From Python
 

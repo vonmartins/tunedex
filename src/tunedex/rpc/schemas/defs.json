@@ -1,0 +1,1151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/defs.json",
+  "title": "Types shared by the tunedex rpc schemas",
+  "$defs": {
+    "key": {
+      "description": "A musical key in Open Key and musical notation.",
+      "type": "object",
+      "properties": {
+        "open_key": {
+          "type": "string"
+        },
+        "musical": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "musical",
+        "open_key"
+      ],
+      "additionalProperties": false
+    },
+    "cue": {
+      "description": "A cue point or loop; times in microseconds.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "hot",
+            "memory",
+            "loop"
+          ]
+        },
+        "start_us": {
+          "type": "integer"
+        },
+        "end_us": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "slot": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "unmapped": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "active",
+        "color",
+        "end_us",
+        "kind",
+        "name",
+        "slot",
+        "start_us",
+        "unmapped"
+      ],
+      "additionalProperties": false
+    },
+    "beatgrid": {
+      "description": "Grid markers; times in microseconds.",
+      "type": "object",
+      "properties": {
+        "markers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "position_us": {
+                "type": "integer"
+              },
+              "bpm": {
+                "type": "number"
+              },
+              "beat": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "beat",
+              "bpm",
+              "position_us"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "markers"
+      ],
+      "additionalProperties": false
+    },
+    "track": {
+      "description": "A track, as in the tunedex-tracks document. Clients must ignore fields they do not know.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "path_origin": {
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "artist": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "album": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "album_artist": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "original_artist": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "genre": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key_original": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "comment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "grouping": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "composer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "producer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lyricist": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "remixer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "file_format": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "extra1": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "extra2": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "year": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "track_number": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "disc_number": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rating": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "play_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "duration_us": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bitrate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sample_rate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "energy": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "danceability": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "happiness": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "popularity": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bpm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "date_added": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "date_modified": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "release_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_played": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key": {
+          "anyOf": [
+            {
+              "$ref": "defs.json#/$defs/key"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cues": {
+          "type": "array",
+          "items": {
+            "$ref": "defs.json#/$defs/cue"
+          }
+        },
+        "beatgrid": {
+          "anyOf": [
+            {
+              "$ref": "defs.json#/$defs/beatgrid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unmapped": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "album",
+        "album_artist",
+        "artist",
+        "beatgrid",
+        "bitrate",
+        "bpm",
+        "color",
+        "comment",
+        "composer",
+        "cues",
+        "danceability",
+        "date_added",
+        "date_modified",
+        "disc_number",
+        "duration_us",
+        "energy",
+        "extra1",
+        "extra2",
+        "file_format",
+        "genre",
+        "grouping",
+        "happiness",
+        "id",
+        "key",
+        "key_original",
+        "label",
+        "last_played",
+        "lyricist",
+        "mix",
+        "original_artist",
+        "path",
+        "path_origin",
+        "play_count",
+        "popularity",
+        "producer",
+        "rating",
+        "release_date",
+        "remixer",
+        "sample_rate",
+        "tags",
+        "title",
+        "track_number",
+        "unmapped",
+        "year"
+      ],
+      "additionalProperties": false
+    },
+    "tree_node": {
+      "description": "A folder, playlist or smartlist; tracks is null for folders.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The node's name."
+        },
+        "kind": {
+          "enum": [
+            "folder",
+            "playlist",
+            "smartlist"
+          ]
+        },
+        "depth": {
+          "type": "integer",
+          "description": "0 at the top of the tree."
+        },
+        "tracks": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Tracks of a playlist or smartlist."
+        },
+        "path": {
+          "type": "string",
+          "description": "The path to give as a playlist filter, such as Sets/Friday."
+        }
+      },
+      "required": [
+        "depth",
+        "kind",
+        "name",
+        "path",
+        "tracks"
+      ],
+      "additionalProperties": false
+    },
+    "apply_result": {
+      "description": "What applying a plan did.",
+      "type": "object",
+      "properties": {
+        "status": {
+          "enum": [
+            "applied",
+            "declined",
+            "nothing"
+          ],
+          "description": "applied, or nothing for an empty plan."
+        },
+        "snapshot": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The snapshot taken before writing."
+        },
+        "files_written": {
+          "type": "integer",
+          "description": "Audio files whose tags were written."
+        },
+        "operations_applied": {
+          "type": "integer",
+          "description": "Changes made to the library."
+        },
+        "files_trashed": {
+          "type": "integer",
+          "description": "Files moved to the system trash."
+        },
+        "files_renamed": {
+          "type": "integer",
+          "description": "Files renamed."
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Problems that did not stop the apply."
+        }
+      },
+      "required": [
+        "files_renamed",
+        "files_trashed",
+        "files_written",
+        "operations_applied",
+        "snapshot",
+        "status",
+        "warnings"
+      ],
+      "additionalProperties": false
+    },
+    "field_change": {
+      "type": "object",
+      "properties": {
+        "field": {
+          "type": "string"
+        },
+        "before": {},
+        "after": {},
+        "by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "after",
+        "before",
+        "by",
+        "field"
+      ],
+      "additionalProperties": false
+    },
+    "plan": {
+      "description": "A plan, as the tunedex-plan document of the command line.",
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "tunedex-plan"
+        },
+        "version": {
+          "const": 3
+        },
+        "target": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "empty": {
+          "type": "boolean"
+        },
+        "tracks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "change": {
+                "enum": [
+                  "added",
+                  "updated",
+                  "moved",
+                  "missing",
+                  "present",
+                  "merged"
+                ]
+              },
+              "track_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "path": {
+                "type": "string"
+              },
+              "old_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "merged_into": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "$ref": "defs.json#/$defs/field_change"
+                }
+              }
+            },
+            "required": [
+              "change",
+              "fields",
+              "merged_into",
+              "name",
+              "old_path",
+              "path",
+              "track_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "refreshed": {
+          "type": "integer"
+        },
+        "rebased": {
+          "type": "integer"
+        },
+        "playlists": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "change": {
+                "enum": [
+                  "added",
+                  "updated",
+                  "removed"
+                ]
+              },
+              "path": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kind": {
+                "enum": [
+                  "folder",
+                  "playlist",
+                  "smartlist"
+                ]
+              },
+              "entries_added": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "entries_removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "reordered": {
+                "type": "boolean"
+              },
+              "renamed_from": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "change",
+              "entries_added",
+              "entries_removed",
+              "kind",
+              "path",
+              "renamed_from",
+              "reordered"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "untouched_playlists": {
+          "type": "integer"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "integer"
+              },
+              "sha256_before": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sha256_after": {
+                "type": "string"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "action",
+              "bytes",
+              "description",
+              "path",
+              "sha256_after",
+              "sha256_before"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "trash": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "bytes": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "bytes",
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "losses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer"
+              },
+              "examples": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "count",
+              "description",
+              "examples",
+              "kind"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "track_id": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string"
+              },
+              "library_value": {},
+              "file_value": {}
+            },
+            "required": [
+              "field",
+              "file_value",
+              "library_value",
+              "name",
+              "path",
+              "track_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "track_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "path": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "$ref": "defs.json#/$defs/field_change"
+                }
+              }
+            },
+            "required": [
+              "fields",
+              "name",
+              "path",
+              "track_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "snapshot_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "defs.json#/$defs/apply_result"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "conflicts",
+        "empty",
+        "files",
+        "format",
+        "location",
+        "losses",
+        "playlists",
+        "rebased",
+        "refreshed",
+        "result",
+        "snapshot_bytes",
+        "tags",
+        "target",
+        "title",
+        "tracks",
+        "trash",
+        "untouched_playlists",
+        "version",
+        "warnings"
+      ],
+      "additionalProperties": false
+    },
+    "planned": {
+      "description": "A kept plan: apply it with plan.apply and its plan_id.",
+      "type": "object",
+      "properties": {
+        "plan_id": {
+          "type": "string",
+          "description": "The id to give plan.apply."
+        },
+        "plan": {
+          "$ref": "defs.json#/$defs/plan",
+          "description": "The plan, to show to the user."
+        }
+      },
+      "required": [
+        "plan",
+        "plan_id"
+      ],
+      "additionalProperties": false
+    },
+    "error_data": {
+      "description": "The data of an operation-failed error: the command line's JSON error.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "The stable error code, as in the command line's JSON errors."
+        },
+        "message": {
+          "type": "string",
+          "description": "For people; may change."
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "additionalProperties": true
+    }
+  }
+}

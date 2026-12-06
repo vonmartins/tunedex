@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.import.params.json",
+  "title": "Plan importing another app's library (tunedex import).",
+  "type": "object",
+  "properties": {
+    "source": {
+      "enum": [
+        "mixxx",
+        "rekordbox",
+        "beets"
+      ],
+      "description": "The app to import from."
+    },
+    "location": {
+      "type": "string",
+      "description": "Mixxx: mixxxdb.sqlite or its folder; Rekordbox: the XML export (required); beets: its library.db. Default: the app's own."
+    },
+    "find_in": {
+      "type": "string",
+      "description": "Look for missing files in this folder; only the found tracks are imported."
+    },
+    "music_dir": {
+      "type": "string",
+      "description": "beets only: its music folder, for relative paths."
+    }
+  },
+  "required": [
+    "source"
+  ],
+  "additionalProperties": false
+}

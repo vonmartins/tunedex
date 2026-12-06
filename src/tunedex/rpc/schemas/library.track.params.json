@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/library.track.params.json",
+  "title": "One track with its playlists and sources: the tunedex-track document.",
+  "type": "object",
+  "properties": {
+    "track": {
+      "type": "string",
+      "description": "The track's id or the path of its file.",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "track"
+  ],
+  "additionalProperties": false
+}

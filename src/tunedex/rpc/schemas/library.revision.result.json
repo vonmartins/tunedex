@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/library.revision.result.json",
+  "title": "The library's revision; it grows with every change. Poll it to know when to read again.",
+  "type": "object",
+  "properties": {
+    "revision": {
+      "type": "integer",
+      "description": "The current revision."
+    }
+  },
+  "required": [
+    "revision"
+  ],
+  "additionalProperties": false
+}

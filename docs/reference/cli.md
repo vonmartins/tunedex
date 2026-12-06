@@ -30,6 +30,7 @@ Commands that change something show a plan and write nothing unless --apply is g
 * `dupes`: Report tracks that are the same song, and...
 * `write-tags`: Write the library's tags into the audio...
 * `rename`: Rename the tracks' files from their tags,...
+* `rpc`: Serve the library to an app: JSON-RPC 2.0,...
 * `import`: Import tracks and playlists from another app.
 * `export`: Export the library to another format or app.
 * `snapshot`: List and restore snapshots.
@@ -293,6 +294,24 @@ $ tunedex rename [OPTIONS]
 * `--apply`: Apply the plan (asks for confirmation).
 * `-y, --yes`: Do not ask for confirmation.
 * `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+## `tunedex rpc`
+
+Serve the library to an app: JSON-RPC 2.0, one message per line on stdin and stdout.
+
+Meant to be started by apps, such as a desktop app, not typed by people. It runs
+until standard input closes. Every write is a plan the app has confirmed. See the
+developer guide for the protocol.
+
+**Usage**:
+
+```console
+$ tunedex rpc [OPTIONS]
+```
+
+**Options**:
+
 * `--help`: Show this message and exit.
 
 ## `tunedex import`

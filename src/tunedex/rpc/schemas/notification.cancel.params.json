@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/notification.cancel.params.json",
+  "title": "Sent by the client to cancel a running plan or apply request.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "description": "The id of the request to cancel."
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "additionalProperties": false
+}

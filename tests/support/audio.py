@@ -79,3 +79,47 @@ def _write_mp4(audio: MP4, tags: dict[str, str]) -> None:
             audio[atom] = [MP4FreeForm(value.encode("utf-8"))]
         else:
             audio[atom] = [value]
+
+
+def picture_copy(
+    directory: Path, fmt: str, pictures: list[tuple[int, bytes]], name: str | None = None
+) -> Path:
+    """Copy the ``fmt`` clip and embed ``pictures`` as (picture type, bytes), in order.
+
+    MP4 has no picture types: its covers are written in the given order.
+    """
+    import base64
+
+    from mutagen.flac import FLAC, Picture
+    from mutagen.mp4 import MP4Cover
+
+    target = tagged_copy(directory, fmt, name)
+    audio = mutagen.File(target)
+    assert audio is not None, target
+    if isinstance(audio, MP4):
+        if audio.tags is None:
+            audio.add_tags()
+        audio["covr"] = [MP4Cover(data) for _, data in pictures]
+    elif isinstance(audio, FLAC) or fmt == "ogg":
+        blocks = []
+        for kind, data in pictures:
+            picture = Picture()
+            picture.type, picture.mime, picture.data = kind, "image/png", data
+            blocks.append(picture)
+        if isinstance(audio, FLAC):
+            for picture in blocks:
+                audio.add_picture(picture)
+        else:
+            audio["metadata_block_picture"] = [
+                base64.b64encode(p.write()).decode("ascii") for p in blocks
+            ]
+    else:
+        if audio.tags is None:
+            audio.add_tags()
+        assert audio.tags is not None
+        for n, (kind, data) in enumerate(pictures):
+            audio.tags.add(
+                id3.APIC(encoding=3, mime="image/png", type=kind, desc=str(n), data=data)
+            )
+    audio.save()
+    return target

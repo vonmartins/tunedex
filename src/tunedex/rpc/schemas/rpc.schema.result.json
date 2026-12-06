@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/rpc.schema.result.json",
+  "title": "The JSON Schemas of a method or notification.",
+  "description": "The JSON Schemas of the method's params and result (none for notifications), and defs.json, which they reference.",
+  "type": "object",
+  "properties": {
+    "params": {
+      "type": "object",
+      "description": "The schema of the params."
+    },
+    "result": {
+      "type": "object",
+      "description": "The schema of the result; absent for notifications."
+    },
+    "defs": {
+      "type": "object",
+      "description": "defs.json, which both reference."
+    }
+  },
+  "required": [
+    "defs",
+    "params"
+  ],
+  "additionalProperties": false
+}

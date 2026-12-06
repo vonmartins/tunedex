@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/rpc.hello.params.json",
+  "title": "Start the session: required before any other method.",
+  "type": "object",
+  "properties": {
+    "protocol": {
+      "type": "string",
+      "description": "The protocol major version the client speaks, such as \"1\".",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "protocol"
+  ],
+  "additionalProperties": false
+}

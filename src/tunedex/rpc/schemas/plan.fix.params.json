@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.fix.params.json",
+  "title": "Plan cleaning tags with fixes and rules (tunedex fix).",
+  "type": "object",
+  "properties": {
+    "rules": {
+      "type": "string",
+      "description": "A rules file. Default: rules.yaml in the home, else the bundled fixes."
+    },
+    "only": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Only these fix or rule ids."
+    },
+    "under": {
+      "type": "string",
+      "description": "Only the tracks under this folder."
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

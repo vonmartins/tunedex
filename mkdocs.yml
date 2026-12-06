@@ -78,6 +78,7 @@ nav:
   - Reference:
       - Commands: reference/cli.md
       - JSON formats: reference/json.md
+      - Protocol (tunedex rpc): reference/rpc.md
       - Errors and exit codes: reference/errors.md
       - Python API: reference/python-api.md
       - Rules: reference/rules.md
