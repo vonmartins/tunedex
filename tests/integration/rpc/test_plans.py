@@ -11,7 +11,9 @@ from support.rekordbox import RekordboxXml
 from support.rpc import Client, ThreadServer
 from tunedex.enrich.cache import Cache
 from tunedex.enrich.service import Services
+from tunedex.model.cue import Cue, CueKind
 from tunedex.model.paths import normalize_path
+from tunedex.model.track import Track
 from tunedex.store import Store
 
 
@@ -261,6 +263,7 @@ def test_planning_changes_nothing(client: Client, tmp_path: Path, home: Path) ->
         ("plan.export", {"target": "m3u", "location": str(tmp_path / "lists")}),
         ("plan.write_tags", {}),
         ("plan.rename", {}),
+        ("plan.shift", {"ms": 26}),
     ]:
         client.call(method, params)
 
@@ -277,3 +280,45 @@ def test_folder_that_is_a_file(client: Client, tmp_path: Path, folder_param: str
     error = client.error(folder_param, {"folder": str(file)})
 
     assert error["data"]["code"] == "invalid_argument"
+
+
+def cued_library(home: Path) -> Track:
+    track = Track(
+        path_origin="/music/a.mp3",
+        artist="Rødhåd",
+        cues=(Cue(kind=CueKind.HOT, start_us=1_000_000, slot=0),),
+    )
+    home.mkdir(parents=True, exist_ok=True)
+    with Store.open(home / "library.db") as store:
+        store.add_track(track)
+    return track
+
+
+def test_plan_and_apply_a_shift(client: Client, home: Path) -> None:
+    track = cued_library(home)
+
+    planned = client.call("plan.shift", {"ms": -25.057, "where": ["artist=Rødhåd"]})
+    applied = client.call("plan.apply", {"plan_id": planned["plan_id"], "confirm": True})
+
+    assert planned["plan"]["title"] == "shift times by -25.057 ms"
+    assert [t["path"] for t in planned["plan"]["tracks"]] == ["/music/a.mp3"]
+    assert applied["status"] == "applied"
+    with Store.open(home / "library.db") as store:
+        assert store.get_track(track.id).cues[0].start_us == 974_943
+
+
+@pytest.mark.parametrize("ms", [1000.5, -2500, "26"])
+def test_shift_outside_the_schema(client: Client, home: Path, ms: object) -> None:
+    cued_library(home)
+
+    assert client.error("plan.shift", {"ms": ms})["code"] == -32602
+
+
+@pytest.mark.parametrize(("ms", "message"), [(0, "zero"), (1.0005, "three decimals")])
+def test_shift_refused(client: Client, home: Path, ms: float, message: str) -> None:
+    cued_library(home)
+
+    error = client.error("plan.shift", {"ms": ms})
+
+    assert error["data"]["code"] == "invalid_argument"
+    assert message in error["message"]

@@ -25,6 +25,7 @@ Commands that change something show a plan and write nothing unless --apply is g
 * `playlists`: Show the playlist tree, with the number of...
 * `scan`: Add, update, move and mark missing the...
 * `relocate`: Find, under a folder, the files of the...
+* `shift`: Move the cues, loops and beat grid of the...
 * `fix`: Clean the tags of the library's tracks...
 * `enrich`: Fill in tags from MusicBrainz for the...
 * `dupes`: Report tracks that are the same song, and...
@@ -158,6 +159,37 @@ $ tunedex relocate [OPTIONS] {folder}
 
 **Options**:
 
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+## `tunedex shift`
+
+Move the cues, loops and beat grid of the chosen tracks by a fixed amount.
+
+For offsets the measured timing corrections do not cover, such as a grid that sits
+late in every app. Without filters, every track is shifted. Only the library
+changes; the next export carries the new times to the apps.
+
+Example: tunedex shift -26 --playlist Techno/Peak
+
+**Usage**:
+
+```console
+$ tunedex shift [OPTIONS] {MS}
+```
+
+**Arguments**:
+
+* `MS`: Milliseconds to move the times by: positive is later, negative earlier. Up to three decimals, at most 1000 either way.  [required]
+
+**Options**:
+
+* `-w, --where <str>`: Only tracks where FIELD OP VALUE holds, such as bpm>=170 or title~remix. Operators: = != ~ !~ > >= < <=. Repeatable; all must hold.
+* `--under <path>`: Only the tracks under this folder.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak; repeatable.
+* `--missing`: Only tracks whose file is not on this computer.
 * `--apply`: Apply the plan (asks for confirmation).
 * `-y, --yes`: Do not ask for confirmation.
 * `--json`: Print only a JSON document on stdout.

@@ -603,6 +603,34 @@ def _plan_methods() -> dict[str, Method]:
             ),
             "Plan cleaning tags with fixes and rules (tunedex fix).",
         ),
+        "plan.shift": (
+            params(
+                {
+                    "ms": described(
+                        NUMBER,
+                        "Milliseconds to move the times by: positive is later, negative"
+                        " earlier. Up to three decimals, and not zero.",
+                        minimum=-1000,
+                        maximum=1000,
+                    ),
+                    "where": described(
+                        array(STRING),
+                        'Where expressions that must all hold, such as "artist=Rødhåd".',
+                    ),
+                    "under": under("Only tracks under this folder."),
+                    "playlists": described(
+                        array(STRING),
+                        'Only tracks of these playlists or folders, by path such as "Sets/Friday".',
+                    ),
+                    "missing": described(
+                        BOOLEAN, "Only tracks whose file is not on this computer."
+                    ),
+                },
+                ("ms",),
+            ),
+            "Plan moving the cue, loop and grid times of the selected tracks; with no"
+            " filter, of every track (tunedex shift).",
+        ),
         "plan.merge": (
             params(
                 {
