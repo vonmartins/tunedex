@@ -17,6 +17,7 @@ DATABASE = "library.db"
 SNAPSHOTS = "snapshots"
 RULES = "rules.yaml"
 CACHE = "cache.db"
+ARTWORK = Path("cache") / "artwork"
 HOME_VARIABLE = "TUNEDEX_HOME"
 
 
@@ -60,6 +61,11 @@ class Home:
     @property
     def cache_file(self) -> Path:
         return self.path / CACHE
+
+    @property
+    def artwork_folder(self) -> Path:
+        """The cache of covers extracted from audio files; safe to delete."""
+        return self.path / ARTWORK
 
     @property
     def exists(self) -> bool:

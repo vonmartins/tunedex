@@ -1,0 +1,63 @@
+"""The JSON documents of the read-only views, as ``--json`` and ``tunedex rpc`` give them.
+
+Each document names its format and version, which are part of the JSON contract.
+"""
+
+from collections.abc import Sequence
+from pathlib import Path
+
+from tunedex.model.encoding import to_json
+from tunedex.model.track import Track
+from tunedex.model.unmapped import JSONValue
+from tunedex.query.browse import Status, TrackView, TreeNode
+
+STATUS_FORMAT = "tunedex-status"
+TRACKS_FORMAT = "tunedex-tracks"
+TRACK_FORMAT = "tunedex-track"
+PLAYLISTS_FORMAT = "tunedex-playlists"
+
+
+def status_document(home: Path, library_exists: bool, summary: Status) -> dict[str, JSONValue]:
+    return {
+        "format": STATUS_FORMAT,
+        "version": 1,
+        "home": str(home),
+        "library_exists": library_exists,
+        "tracks": summary.tracks,
+        "missing": summary.missing,
+        "playlists": summary.playlists,
+        "smartlists": summary.smartlists,
+        "folders": summary.folders,
+        "sources": [
+            {"name": s.name, "imported_at": s.imported_at.isoformat()} for s in summary.sources
+        ],
+        "snapshots": [
+            {
+                "target": s.target,
+                "id": s.id,
+                "created_at": s.created_at.isoformat(),
+                "reason": s.reason,
+            }
+            for s in summary.snapshots
+        ],
+        "duplicate_groups": summary.duplicate_groups,
+    }
+
+
+def tracks_document(tracks: Sequence[Track]) -> dict[str, JSONValue]:
+    return {"format": TRACKS_FORMAT, "version": 1, "tracks": [to_json(t) for t in tracks]}
+
+
+def track_document(view: TrackView) -> dict[str, JSONValue]:
+    return {
+        "format": TRACK_FORMAT,
+        "version": 1,
+        "track": to_json(view.track),
+        "present": view.present,
+        "playlists": list(view.playlists),
+        "sources": list(view.sources),
+    }
+
+
+def playlists_document(tree: Sequence[TreeNode]) -> dict[str, JSONValue]:
+    return {"format": PLAYLISTS_FORMAT, "version": 1, "nodes": [to_json(node) for node in tree]}

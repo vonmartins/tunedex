@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/notification.progress.params.json",
+  "title": "Progress of a running request.",
+  "description": "Sent by the server while a request runs: files seen in a folder walk, tracks enriched, or files written.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "description": "The id of the running request."
+    },
+    "stage": {
+      "enum": [
+        "files",
+        "tracks",
+        "files_written"
+      ],
+      "description": "What is counted."
+    },
+    "done": {
+      "type": "integer",
+      "description": "How many so far."
+    },
+    "total": {
+      "type": "integer",
+      "description": "How many in all, when known."
+    },
+    "folder": {
+      "type": "string",
+      "description": "The folder being walked, for files."
+    }
+  },
+  "required": [
+    "done",
+    "id",
+    "stage"
+  ],
+  "additionalProperties": false
+}

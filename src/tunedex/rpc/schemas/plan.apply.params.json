@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.apply.params.json",
+  "title": "Apply a kept plan, once the user confirmed it.",
+  "type": "object",
+  "properties": {
+    "plan_id": {
+      "type": "string",
+      "description": "The id a plan.* method returned.",
+      "minLength": 1
+    },
+    "confirm": {
+      "type": "boolean",
+      "description": "Must be true: the user confirmed this plan."
+    }
+  },
+  "required": [
+    "plan_id",
+    "confirm"
+  ],
+  "additionalProperties": false
+}

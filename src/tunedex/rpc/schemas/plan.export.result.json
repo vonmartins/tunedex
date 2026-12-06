@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.export.result.json",
+  "title": "Plan writing the library to another app (tunedex export).",
+  "$ref": "defs.json#/$defs/planned"
+}

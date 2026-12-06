@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.relocate.params.json",
+  "title": "Plan new paths for tracks whose files moved (tunedex relocate).",
+  "type": "object",
+  "properties": {
+    "folder": {
+      "type": "string",
+      "description": "Where to look for the missing files.",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "folder"
+  ],
+  "additionalProperties": false
+}

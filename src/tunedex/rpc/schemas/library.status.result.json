@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/library.status.result.json",
+  "title": "The status summary: the tunedex-status document.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "tunedex-status"
+    },
+    "version": {
+      "const": 1
+    },
+    "home": {
+      "type": "string"
+    },
+    "library_exists": {
+      "type": "boolean"
+    },
+    "tracks": {
+      "type": "integer"
+    },
+    "missing": {
+      "type": "integer"
+    },
+    "playlists": {
+      "type": "integer"
+    },
+    "smartlists": {
+      "type": "integer"
+    },
+    "folders": {
+      "type": "integer"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "imported_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "imported_at",
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "snapshots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "created_at",
+          "id",
+          "reason",
+          "target"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "duplicate_groups": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "duplicate_groups",
+    "folders",
+    "format",
+    "home",
+    "library_exists",
+    "missing",
+    "playlists",
+    "smartlists",
+    "snapshots",
+    "sources",
+    "tracks",
+    "version"
+  ],
+  "additionalProperties": false
+}

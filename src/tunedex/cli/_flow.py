@@ -9,10 +9,9 @@ from typing import NoReturn
 
 import typer
 
-from tunedex.adapters.errors import AdapterError
 from tunedex.cli import _console
 from tunedex.cli._progress import FolderProgress, StepProgress
-from tunedex.enrich import EnrichError
+from tunedex.errors import EXPECTED_ERRORS, error_code
 from tunedex.home import Home
 from tunedex.model.unmapped import JSONValue
 from tunedex.planning import (
@@ -20,28 +19,11 @@ from tunedex.planning import (
     ApplyResult,
     Engine,
     Plan,
-    PlanError,
-    StaleTargetError,
-    UnknownPlaylistError,
     assume_yes,
     to_json,
 )
 from tunedex.planning.model import TAGS_TARGET
 from tunedex.planning.render import plan_lines
-from tunedex.rules import RuleError
-from tunedex.snapshots import SnapshotError
-from tunedex.store import NotATunedexDatabaseError, NotFoundError, SchemaTooNewError, StoreError
-
-# Failures users can act on: one line on stderr, exit code 1, no traceback.
-EXPECTED_ERRORS = (
-    AdapterError,
-    EnrichError,
-    OSError,
-    PlanError,
-    RuleError,
-    SnapshotError,
-    StoreError,
-)
 
 
 def home_of(ctx: typer.Context) -> Home:
@@ -50,28 +32,7 @@ def home_of(ctx: typer.Context) -> Home:
     return home
 
 
-# Error codes for --json, most specific class first. They are part of the JSON contract.
-ERROR_CODES: tuple[tuple[type[Exception], str], ...] = (
-    (UnknownPlaylistError, "unknown_playlist"),
-    (StaleTargetError, "stale_target"),
-    (ApplyFailedError, "apply_failed"),
-    (NotATunedexDatabaseError, "not_a_library"),
-    (SchemaTooNewError, "library_too_new"),
-    (NotFoundError, "not_found"),
-    (RuleError, "invalid_rule"),
-    (AdapterError, "adapter_error"),
-    (EnrichError, "enrich_error"),
-    (PlanError, "plan_error"),
-    (SnapshotError, "snapshot_error"),
-    (StoreError, "store_error"),
-    (OSError, "os_error"),
-)
-
 _json_errors: contextvars.ContextVar[bool] = contextvars.ContextVar("json_errors", default=False)
-
-
-def error_code(error: Exception) -> str:
-    return next(code for kind, code in ERROR_CODES if isinstance(error, kind))
 
 
 def fail(message: str, code: str = "invalid_argument", **details: JSONValue) -> NoReturn:

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.export.params.json",
+  "title": "Plan writing the library to another app (tunedex export).",
+  "type": "object",
+  "properties": {
+    "target": {
+      "enum": [
+        "m3u",
+        "mixxx"
+      ],
+      "description": "The format or app to export to."
+    },
+    "location": {
+      "type": "string",
+      "description": "M3U: the folder (required); Mixxx: mixxxdb.sqlite or its folder, default Mixxx's own."
+    },
+    "playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Only these playlists or folders."
+    },
+    "modified_only": {
+      "type": "boolean",
+      "description": "Only playlists changed since the last export there."
+    },
+    "relative_paths": {
+      "type": "boolean",
+      "description": "M3U only: track paths relative to each playlist file."
+    }
+  },
+  "required": [
+    "target"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.merge.result.json",
+  "title": "Plan merging duplicates (tunedex dupes --merge).",
+  "$ref": "defs.json#/$defs/planned"
+}

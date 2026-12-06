@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.write_tags.result.json",
+  "title": "Plan writing the library's tags into the audio files (tunedex write-tags).",
+  "$ref": "defs.json#/$defs/planned"
+}

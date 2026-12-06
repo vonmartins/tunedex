@@ -8,9 +8,8 @@ from tunedex import query
 from tunedex.cli import _console, _options
 from tunedex.cli._console import Line
 from tunedex.cli._flow import home_of, reported_errors
-from tunedex.model.unmapped import JSONValue
+from tunedex.query import documents
 
-STATUS_FORMAT = "tunedex-status"
 _TIME = "%Y-%m-%d %H:%M UTC"
 
 
@@ -25,30 +24,7 @@ def status(
     with reported_errors(as_json), home.engine() as engine:
         summary = query.status(engine.store, home.snapshots)
     if as_json:
-        document: dict[str, JSONValue] = {
-            "format": STATUS_FORMAT,
-            "version": 1,
-            "home": str(home.path),
-            "library_exists": home.exists,
-            "tracks": summary.tracks,
-            "missing": summary.missing,
-            "playlists": summary.playlists,
-            "smartlists": summary.smartlists,
-            "folders": summary.folders,
-            "sources": [
-                {"name": s.name, "imported_at": s.imported_at.isoformat()} for s in summary.sources
-            ],
-            "snapshots": [
-                {
-                    "target": s.target,
-                    "id": s.id,
-                    "created_at": s.created_at.isoformat(),
-                    "reason": s.reason,
-                }
-                for s in summary.snapshots
-            ],
-            "duplicate_groups": summary.duplicate_groups,
-        }
+        document = documents.status_document(home.path, home.exists, summary)
         typer.echo(json.dumps(document, ensure_ascii=False, indent=2))
         return
     lines: list[Line] = [

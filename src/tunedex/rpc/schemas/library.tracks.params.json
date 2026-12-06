@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/library.tracks.params.json",
+  "title": "A page of tracks, filtered and sorted.",
+  "type": "object",
+  "properties": {
+    "where": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Where expressions that must all hold, such as \"bpm>=125\"."
+    },
+    "under": {
+      "type": "string",
+      "description": "Only tracks under this folder."
+    },
+    "playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Only tracks of these playlists or folders, by path such as \"Sets/Friday\"."
+    },
+    "missing": {
+      "type": "boolean",
+      "description": "Only tracks whose file is not on this computer."
+    },
+    "sort": {
+      "type": "object",
+      "properties": {
+        "field": {
+          "type": "string",
+          "description": "A track field, as in where expressions.",
+          "minLength": 1
+        },
+        "descending": {
+          "type": "boolean",
+          "description": "Largest first. Tracks without a value come last either way."
+        }
+      },
+      "required": [
+        "field"
+      ],
+      "additionalProperties": false,
+      "description": "The order; by default artist, title, path."
+    },
+    "offset": {
+      "type": "integer",
+      "description": "Position of the first track of the page, from 0.",
+      "minimum": 0
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Tracks in the page; 500 by default.",
+      "minimum": 1,
+      "maximum": 5000
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

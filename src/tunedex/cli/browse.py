@@ -14,17 +14,13 @@ from tunedex.adapters.losses import display_name
 from tunedex.cli import _console, _options, _paths
 from tunedex.cli._console import Line
 from tunedex.cli._flow import home_of, reported_errors
-from tunedex.model.encoding import to_json
 from tunedex.model.key import Key
 from tunedex.model.paths import normalize_path
 from tunedex.model.track import Track
-from tunedex.model.unmapped import JSONValue
 from tunedex.planning.render import bpm_text, text_value
+from tunedex.query import documents
 from tunedex.store import NotFoundError
 
-TRACKS_FORMAT = "tunedex-tracks"
-TRACK_FORMAT = "tunedex-track"
-PLAYLISTS_FORMAT = "tunedex-playlists"
 # Fields shown elsewhere in the track view, or not meant for people.
 _NOT_LISTED = frozenset({"id", "path", "path_origin", "cues", "beatgrid", "unmapped"})
 
@@ -65,11 +61,7 @@ def list_tracks(
                 missing=missing,
             )
     if as_json:
-        document: dict[str, JSONValue] = {
-            "format": TRACKS_FORMAT,
-            "version": 1,
-            "tracks": [to_json(t) for t in tracks],
-        }
+        document = documents.tracks_document(tracks)
         typer.echo(json.dumps(document, ensure_ascii=False, indent=2))
         return
     _console.echo_rows(_track_table(tracks))
@@ -164,14 +156,7 @@ def show(
         except NotFoundError:
             view = query.track_view(engine.store, str(_paths.file(Path(track))))
     if as_json:
-        document: dict[str, JSONValue] = {
-            "format": TRACK_FORMAT,
-            "version": 1,
-            "track": to_json(view.track),
-            "present": view.present,
-            "playlists": list(view.playlists),
-            "sources": list(view.sources),
-        }
+        document = documents.track_document(view)
         typer.echo(json.dumps(document, ensure_ascii=False, indent=2))
         return
     _console.echo_rows(_track_text(view))
@@ -222,11 +207,7 @@ def playlists(
     with reported_errors(as_json), home_of(ctx).engine() as engine:
         tree = query.playlist_tree(engine.store)
     if as_json:
-        document: dict[str, JSONValue] = {
-            "format": PLAYLISTS_FORMAT,
-            "version": 1,
-            "nodes": [to_json(node) for node in tree],
-        }
+        document = documents.playlists_document(tree)
         typer.echo(json.dumps(document, ensure_ascii=False, indent=2))
         return
     if not tree:

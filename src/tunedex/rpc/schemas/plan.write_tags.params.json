@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.write_tags.params.json",
+  "title": "Plan writing the library's tags into the audio files (tunedex write-tags).",
+  "type": "object",
+  "properties": {
+    "under": {
+      "type": "string",
+      "description": "Only the tracks under this folder."
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

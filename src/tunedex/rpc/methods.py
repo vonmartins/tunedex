@@ -1,0 +1,392 @@
+"""The protocol's methods: reads on the main thread, plans and applies on the worker."""
+
+import contextlib
+from collections.abc import Callable, Generator, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal, cast
+
+from tunedex import query
+from tunedex.adapters.contract import Adapter
+from tunedex.adapters.m3u import M3UAdapter
+from tunedex.adapters.mixxx import MixxxAdapter
+from tunedex.adapters.mixxx.location import mixxx_database
+from tunedex.adapters.rekordbox import RekordboxAdapter
+from tunedex.artwork import ArtworkCache
+from tunedex.enrich.cache import Cache
+from tunedex.enrich.service import Services
+from tunedex.home import Home
+from tunedex.model.library import Library
+from tunedex.model.paths import normalize_path
+from tunedex.model.track import Track
+from tunedex.model.unmapped import JSONValue
+from tunedex.planning import ApplyResult, Engine, Plan, to_json
+from tunedex.planning.deduplicating import Decision, Group, GroupKey
+from tunedex.planning.engine import WriteProgress
+from tunedex.planning.render import apply_result_json
+from tunedex.query import documents
+from tunedex.renaming import DEFAULT_PATTERN, Pattern, PatternError, parse_pattern
+from tunedex.rpc.plans import PlanRegistry
+from tunedex.rpc.protocol import failure
+from tunedex.rules import ruleset as rulesets
+from tunedex.sources.beets import BeetsSource
+from tunedex.sources.beets.location import beets_library, default_music_dir
+from tunedex.store import NotFoundError, Store, StoreError
+
+Params = dict[str, Any]
+DEFAULT_LIMIT = 500
+MAX_LIMIT = 5000
+
+
+# Paths given by clients, read as the command line reads its arguments.
+
+
+def _file(text: str) -> Path:
+    return Path(text).expanduser().absolute()
+
+
+def _folder(text: str) -> Path:
+    path = Path(text).expanduser()
+    if not path.exists():
+        raise failure("not_found", f"{text} does not exist")
+    if not path.is_dir():
+        raise failure("invalid_argument", f"{text} is not a directory")
+    return path.absolute()
+
+
+def _optional_folder(params: Params, name: str) -> Path | None:
+    value = params.get(name)
+    return None if value is None else _folder(value)
+
+
+# Reads
+
+
+class Reader:
+    """The read lane: a read-only view of the library, reopened when the file changes.
+
+    Used from the main thread only.
+    """
+
+    def __init__(self, home: Home) -> None:
+        self.home = home
+        self.artwork = ArtworkCache(home.artwork_folder)
+        self._store: Store | None = None
+        self._identity: tuple[int, int] | None = None
+        self._library: tuple[int, Library] | None = None
+
+    def store(self) -> Store:
+        """The library as it is now; an empty in-memory library when the home has none.
+
+        A file that cannot be opened yet, such as a library being created by the first
+        apply, reads as the store served before (empty at first) until a later read.
+        """
+        identity = _identity(self.home.database)
+        if self._store is not None and identity == self._identity:
+            return self._store
+        if identity is None:
+            opened = Store.open(":memory:")
+        else:
+            try:
+                opened = Store.open_read_only(self.home.database)
+            except StoreError:
+                if self._store is None:
+                    self._store = Store.open(":memory:")
+                    self._identity = None
+                return self._store
+        self.close_store()
+        self._store, self._identity, self._library = opened, identity, None
+        return self._store
+
+    def library(self) -> Library:
+        """The whole library, loaded again only when its revision changed."""
+        store = self.store()
+        revision = store.revision()
+        if self._library is None or self._library[0] != revision:
+            self._library = (revision, store.load_library())
+        return self._library[1]
+
+    def close_store(self) -> None:
+        if self._store is not None:
+            self._store.close()
+            self._store = None
+
+    def close(self) -> None:
+        self.close_store()
+        self.artwork.close()
+
+
+def _identity(path: Path) -> tuple[int, int] | None:
+    """The file's device and inode: a restored snapshot replaces the file with another."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return stat.st_dev, stat.st_ino
+
+
+def library_status(reader: Reader, params: Params) -> JSONValue:
+    summary = query.status(reader.store(), reader.home.snapshots)
+    return documents.status_document(reader.home.path, reader.home.exists, summary)
+
+
+def library_revision(reader: Reader, params: Params) -> JSONValue:
+    return {"revision": reader.store().revision()}
+
+
+def library_playlists(reader: Reader, params: Params) -> JSONValue:
+    return documents.playlists_document(query.playlist_tree(reader.store()))
+
+
+def library_tracks(reader: Reader, params: Params) -> JSONValue:
+    sort = params.get("sort")
+    offset: int = params.get("offset", 0)
+    page = query.select_page(
+        reader.store(),
+        where=[query.parse_where(text) for text in params.get("where", [])],
+        under=_optional_folder(params, "under"),
+        playlists=params.get("playlists", []),
+        missing=params.get("missing", False),
+        sort=None if sort is None else query.Sort(sort["field"], sort.get("descending", False)),
+        offset=offset,
+        limit=params.get("limit", DEFAULT_LIMIT),
+        library=reader.library(),
+    )
+    document = documents.tracks_document(page.tracks)
+    return {**document, "total": page.total, "offset": offset}
+
+
+def _track(store: Store, ref: str) -> Track:
+    """The track whose id or path is ``ref``, also as a path relative to the working folder."""
+    try:
+        return query.find_track(store, ref)
+    except NotFoundError:
+        try:
+            return query.find_track(store, str(_file(ref)))
+        except NotFoundError:
+            raise NotFoundError(f"no track has the id or path {ref}") from None
+
+
+def library_track(reader: Reader, params: Params) -> JSONValue:
+    store = reader.store()
+    track = _track(store, params["track"])
+    return documents.track_document(query.track_view(store, str(track.id)))
+
+
+def track_artwork(reader: Reader, params: Params) -> JSONValue:
+    track = _track(reader.store(), params["track"])
+    cover = reader.artwork.cover(track.path_origin)
+    if cover is None:
+        return {"path": None, "media_type": None, "width": None, "height": None}
+    return {
+        "path": str(cover.path),
+        "media_type": cover.media_type,
+        "width": cover.width,
+        "height": cover.height,
+    }
+
+
+# Work: plans and applies
+
+
+FolderProgress = Callable[[Path, int], None]
+Steps = Callable[[int, int], None]
+
+
+@dataclass
+class Work:
+    """What a plan or an apply request runs with, on the worker thread."""
+
+    home: Home
+    plans: PlanRegistry
+    services: Callable[[Cache], Services]
+    folder_progress: FolderProgress
+    steps: Steps
+    written: WriteProgress
+
+    @contextlib.contextmanager
+    def engine(self) -> Generator[Engine]:
+        with self.home.engine(progress=self.folder_progress) as engine:
+            yield engine
+
+    def keep(self, plan: Plan) -> JSONValue:
+        return {"plan_id": self.plans.add(plan), "plan": to_json(plan)}
+
+
+def plan_scan(work: Work, params: Params) -> JSONValue:
+    folder = _folder(params["folder"])
+    with work.engine() as engine:
+        return work.keep(engine.plan_scan(folder))
+
+
+def plan_import(work: Work, params: Params) -> JSONValue:
+    source: str = params["source"]
+    location: str | None = params.get("location")
+    find_in = _optional_folder(params, "find_in")
+    adapter: Adapter
+    if source == "mixxx":
+        adapter = MixxxAdapter()
+        path = mixxx_database(adapter, None if location is None else _file(location))
+    elif source == "rekordbox":
+        if location is None:
+            raise failure("invalid_argument", "a Rekordbox import needs the XML's location")
+        adapter = RekordboxAdapter()
+        path = _file(location)
+        if not path.exists():
+            raise failure("not_found", f"{location} does not exist")
+        detection = adapter.detect(path)
+        if not detection.matches:
+            raise failure(
+                "invalid_argument", f"{location} is not a Rekordbox XML export: {detection.reason}"
+            )
+    else:
+        music_dir: str | None = params.get("music_dir")
+        adapter = BeetsSource(
+            music_dir=default_music_dir() if music_dir is None else _file(music_dir)
+        )
+        path = beets_library(adapter, None if location is None else _file(location))
+    with work.engine() as engine:
+        return work.keep(engine.plan_import(adapter, path, find_in=find_in))
+
+
+def plan_fix(work: Work, params: Params) -> JSONValue:
+    folder = _optional_folder(params, "under")
+    rules: str | None = params.get("rules")
+    path = _file(rules) if rules else work.home.rules_file
+    chosen = rulesets.load(path) if rules or path.exists() else rulesets.defaults()
+    only: list[str] | None = params.get("only")
+    if only:
+        chosen = chosen.only(name.strip() for value in only for name in value.split(","))
+    with work.engine() as engine:
+        return work.keep(engine.plan_fix(chosen, under=folder))
+
+
+Answer = Decision | Literal["keep"]
+
+
+def plan_merge(work: Work, params: Params) -> JSONValue:
+    folder = _optional_folder(params, "under")
+    answers: list[tuple[str, Answer]] = []
+    for name in ("keep", "skip", "ignore"):
+        answer = cast("Answer", name)
+        for path in cast("list[str]", params.get(name, [])):
+            answers.append((normalize_path(str(_file(path))), answer))
+    with work.engine() as engine:
+        decisions = _decided(engine.find_duplicates(under=folder), answers)
+        plan = engine.plan_merge(
+            decisions, keep_files=params.get("keep_files", False), under=folder
+        )
+        return work.keep(plan)
+
+
+def _decided(
+    groups: Sequence[Group], answers: Sequence[tuple[str, Answer]]
+) -> dict[GroupKey, Decision]:
+    """The decisions that keep, skip and ignore give, by group, as ``tunedex dupes`` does."""
+    decisions: dict[GroupKey, Decision] = {}
+    for path, answer in answers:
+        found = [(g, c) for g in groups for c in g.copies if c.track.path == path]
+        if not found:
+            raise failure("not_found", f"{path} is in no group of duplicates")
+        group, copy = found[0]
+        decision: Decision = copy.track.id if answer == "keep" else answer
+        if decisions.get(group.key, decision) != decision:
+            raise failure("invalid_argument", f"the group {group.name!r} has two different answers")
+        decisions[group.key] = decision
+    return decisions
+
+
+def plan_relocate(work: Work, params: Params) -> JSONValue:
+    folder = _folder(params["folder"])
+    with work.engine() as engine:
+        return work.keep(engine.plan_relocate(folder))
+
+
+def plan_enrich(work: Work, params: Params) -> JSONValue:
+    folder = _optional_folder(params, "under")
+    # A home without a library has nothing to enrich: do not create one for the cache.
+    cache_path = work.home.cache_file if work.home.exists else None
+    with (
+        Cache(cache_path, refresh=params.get("refresh", False)) as cache,
+        work.engine() as engine,
+    ):
+        return work.keep(engine.plan_enrich(work.services(cache), under=folder, steps=work.steps))
+
+
+def plan_export(work: Work, params: Params) -> JSONValue:
+    target: str = params["target"]
+    playlists: list[str] | None = params.get("playlists") or None
+    modified: bool = params.get("modified_only", False)
+    if playlists and modified:
+        raise failure("invalid_argument", "playlists and modified_only cannot be combined")
+    location: str | None = params.get("location")
+    adapter: Adapter
+    if target == "m3u":
+        if location is None:
+            raise failure("invalid_argument", "an M3U export needs a folder")
+        adapter = M3UAdapter(relative_paths=params.get("relative_paths", False))
+        path = _file(location)
+    else:
+        adapter = MixxxAdapter()
+        path = mixxx_database(adapter, None if location is None else _file(location))
+    with work.engine() as engine:
+        plan = engine.plan_export(adapter, path, playlists=playlists, modified_only=modified)
+        return work.keep(plan)
+
+
+def plan_write_tags(work: Work, params: Params) -> JSONValue:
+    folder = _optional_folder(params, "under")
+    with work.engine() as engine:
+        return work.keep(engine.plan_write_tags(under=folder))
+
+
+def plan_rename(work: Work, params: Params) -> JSONValue:
+    folder = _optional_folder(params, "under")
+    chosen = _pattern(work.home, params.get("pattern"))
+    with work.engine() as engine:
+        return work.keep(engine.plan_rename(chosen, under=folder))
+
+
+def _pattern(home: Home, pattern: str | None) -> Pattern:
+    """The given pattern, else the rules file's rename pattern, else the default."""
+    if pattern is not None:
+        try:
+            return parse_pattern(pattern)
+        except PatternError as error:
+            raise failure("plan_error", str(error)) from None
+    configured = rulesets.load(home.rules_file).rename if home.rules_file.exists() else None
+    return configured or parse_pattern(DEFAULT_PATTERN)
+
+
+def plan_apply(work: Work, params: Params) -> JSONValue:
+    plan_id: str = params["plan_id"]
+    if params.get("confirm") is not True:
+        raise failure("needs_confirmation", "applying a plan needs confirm: true")
+    plan = work.plans.pop(plan_id)
+    if plan is None:
+        raise failure("unknown_plan", f"no plan has the id {plan_id}: plan again")
+    with work.engine() as engine:
+        result: ApplyResult = work.home.apply(engine, plan, progress=work.written)
+    return apply_result_json(result)
+
+
+READS: dict[str, Callable[[Reader, Params], JSONValue]] = {
+    "library.status": library_status,
+    "library.revision": library_revision,
+    "library.playlists": library_playlists,
+    "library.tracks": library_tracks,
+    "library.track": library_track,
+    "track.artwork": track_artwork,
+}
+WORK: dict[str, Callable[[Work, Params], JSONValue]] = {
+    "plan.scan": plan_scan,
+    "plan.import": plan_import,
+    "plan.fix": plan_fix,
+    "plan.merge": plan_merge,
+    "plan.relocate": plan_relocate,
+    "plan.enrich": plan_enrich,
+    "plan.export": plan_export,
+    "plan.write_tags": plan_write_tags,
+    "plan.rename": plan_rename,
+    "plan.apply": plan_apply,
+}

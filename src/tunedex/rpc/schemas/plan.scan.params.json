@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.scan.params.json",
+  "title": "Plan bringing the library in line with a music folder (tunedex scan).",
+  "type": "object",
+  "properties": {
+    "folder": {
+      "type": "string",
+      "description": "The music folder.",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "folder"
+  ],
+  "additionalProperties": false
+}

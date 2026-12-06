@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.rename.params.json",
+  "title": "Plan renaming files from their tags (tunedex rename).",
+  "type": "object",
+  "properties": {
+    "pattern": {
+      "type": "string",
+      "description": "A file name pattern. Default: the rules file's, else \"{artist} - {title}\"."
+    },
+    "under": {
+      "type": "string",
+      "description": "Only the tracks under this folder."
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

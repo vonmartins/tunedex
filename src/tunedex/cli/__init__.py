@@ -17,12 +17,19 @@ from tunedex.cli.enrich import enrich
 from tunedex.cli.fix import fix
 from tunedex.cli.relocate import relocate
 from tunedex.cli.rename import rename
+from tunedex.cli.rpc import rpc
 from tunedex.cli.scan import scan
 from tunedex.cli.status import status
 from tunedex.cli.write_tags import write_tags
 from tunedex.home import Home, resolve_home
 
-LIBRARY, TAGS, APPS, SAFETY = "Library", "Change tags", "Other apps", "Safety"
+LIBRARY, TAGS, APPS, SAFETY, CLIENTS = (
+    "Library",
+    "Change tags",
+    "Other apps",
+    "Safety",
+    "For apps",
+)
 
 app = typer.Typer(
     rich_markup_mode="markdown",
@@ -49,6 +56,7 @@ app.command(rich_help_panel=TAGS)(rename)
 app.add_typer(imports.app, name="import", rich_help_panel=APPS)
 app.add_typer(export.app, name="export", rich_help_panel=APPS)
 app.add_typer(snapshot.app, name="snapshot", rich_help_panel=SAFETY)
+app.command(rich_help_panel=CLIENTS)(rpc)
 
 
 def _version_callback(value: bool) -> None:

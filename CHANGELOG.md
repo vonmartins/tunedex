@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   loops and beat grids; playlists and folders go into a `Rekordbox` folder. Grids that
   tunedex cannot hold are left out with a warning, and data tunedex has no field for is
   kept as unmapped data. `--find-in` imports a collection exported on another computer.
+- `tunedex rpc`, for apps: one long-running process serves the library over JSON-RPC 2.0,
+  one message per line on standard input and output. It browses with sorting and paging,
+  gives each track's embedded cover from a cache in the home, and plans and applies every
+  operation of the command line, each plan applied only when the app confirms it. Long
+  operations report progress and can be cancelled, leaving everything as it was, and the
+  library can be browsed meanwhile. Every message has a JSON Schema, shipped with tunedex.
 
 ## [0.1.0] - 2026-10-31
 

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/library.playlists.params.json",
+  "title": "The playlist tree, depth first: the tunedex-playlists document.",
+  "type": "object",
+  "properties": {},
+  "required": [],
+  "additionalProperties": false
+}

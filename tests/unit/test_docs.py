@@ -19,7 +19,8 @@ from typer.testing import CliRunner
 
 import tunedex
 from tunedex.cli import app
-from tunedex.cli._flow import ERROR_CODES, fail
+from tunedex.cli._flow import fail
+from tunedex.errors import ERROR_CODES
 from tunedex.model.library import Library
 from tunedex.model.playlist import Folder, Playlist
 from tunedex.model.track import Track
@@ -162,10 +163,17 @@ def test_json_examples_parse_and_name_their_format() -> None:
 def _error_codes_in_code() -> set[str]:
     codes = {code for _, code in ERROR_CODES}
     codes.add(inspect.signature(fail).parameters["code"].default)
-    for path in (ROOT / "src" / "tunedex" / "cli").rglob("*.py"):
+    paths = [*(ROOT / "src" / "tunedex" / "cli").rglob("*.py")]
+    paths += (ROOT / "src" / "tunedex" / "rpc").rglob("*.py")
+    for path in paths:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "fail":
-                given = node.args[1:2] + [k.value for k in node.keywords if k.arg == "code"]
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, "id", None)
+            if name in ("fail", "failure"):
+                position = 1 if name == "fail" else 0  # fail(message, code), failure(code, ...)
+                given = node.args[position : position + 1]
+                given += [k.value for k in node.keywords if k.arg == "code"]
                 codes |= {
                     a.value
                     for a in given
@@ -294,3 +302,58 @@ def test_json_examples_have_the_fields_of_the_real_output(small_home: Path, tmp_
         example = json_example(sections[actual["format"]])
         assert example["version"] == actual["version"], actual["format"]
         assert list(example) == list(actual), actual["format"]
+
+
+# The tunedex rpc protocol
+
+
+RPC_REFERENCE = DOCS / "reference" / "rpc.md"
+GUIDE = DOCS / "guides" / "from-another-program.md"
+
+
+def test_protocol_reference_matches_the_schemas() -> None:
+    import rpc_reference
+
+    assert RPC_REFERENCE.read_text(encoding="utf-8") == rpc_reference.render(), (
+        "docs/reference/rpc.md is out of date; regenerate it with:"
+        " uv run python scripts/rpc_reference.py docs/reference/rpc.md"
+    )
+
+
+def test_every_rpc_method_is_covered() -> None:
+    from tunedex.rpc.server import NOTIFICATIONS, method_names
+
+    page = RPC_REFERENCE.read_text(encoding="utf-8")
+    headings = set(re.findall(r"^### `([^`]+)`$", page, flags=re.MULTILINE))
+
+    assert set(method_names()) | set(NOTIFICATIONS) <= headings
+
+
+def test_rpc_reference_examples_match_the_schemas() -> None:
+    import rpc_reference
+    from support.rpc import check
+    from tunedex.rpc import schema
+
+    for name, params in rpc_reference.EXAMPLES.items():
+        check(params, schema.params_schema(name))
+        assert not schema.problems(params, schema.params_schema(name)), name
+
+
+def test_rpc_guide_examples_match_the_schemas() -> None:
+    from support.rpc import check
+    from tunedex.rpc import schema
+
+    section = GUIDE.read_text(encoding="utf-8").split("## With `tunedex rpc`", 1)[1]
+    section = section.split("\n## ", 1)[0]
+    blocks = [json.loads(b) for b in re.findall(r"```json\n(.*?)```", section, flags=re.DOTALL)]
+    sent: dict[object, str] = {}
+    for message in blocks:
+        if "method" in message:
+            check(message["params"], schema.params_schema(message["method"]))
+            if "id" in message:
+                sent[message["id"]] = message["method"]
+        elif "result" in message:
+            check(message["result"], schema.result_schema(sent[message["id"]]))
+        else:
+            check(message["error"]["data"], schema.load(schema.DEFS)["$defs"]["error_data"])
+    assert len(blocks) >= 8

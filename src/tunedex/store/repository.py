@@ -22,7 +22,7 @@ from tunedex.model.paths import normalize_path
 from tunedex.model.playlist import Folder, MatchMode, Node, Playlist, Rule, Smartlist
 from tunedex.model.track import DATE_FIELDS, INT_FIELDS, TEXT_FIELDS, Track
 from tunedex.model.unmapped import JSONValue
-from tunedex.store.database import open_database, transaction
+from tunedex.store.database import open_database, open_read_only, transaction
 from tunedex.store.errors import ConflictError, NotFoundError
 from tunedex.store.file_state import FileState
 from tunedex.store.migrations import Migration
@@ -94,6 +94,14 @@ class Store:
     def open(cls, path: str | Path, migrations: Sequence[Migration] | None = None) -> Self:
         """Open or create the database at ``path`` (see ``open_database``)."""
         return cls(open_database(Path(path), migrations))
+
+    @classmethod
+    def open_read_only(cls, path: str | Path) -> Self:
+        """Open the existing database at ``path`` for reading (see ``open_read_only``).
+
+        Any method that writes fails on this store.
+        """
+        return cls(open_read_only(Path(path)))
 
     def close(self) -> None:
         self._db.close()
