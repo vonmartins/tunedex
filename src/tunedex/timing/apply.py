@@ -11,7 +11,6 @@ from tunedex.model.track import FILE_TIMELINE, Track
 from tunedex.model.unmapped import JSONValue
 from tunedex.timing.cases import FileTiming, timing_case
 from tunedex.timing.convert import move_times
-from tunedex.timing.report import TimingReport
 from tunedex.timing.table import (
     REKORDBOX,
     TABLE_VERSION,
@@ -40,13 +39,6 @@ class Corrected:
 
     library: Library
     corrections: dict[TrackId, Correction]
-
-    @property
-    def report(self) -> TimingReport:
-        report = TimingReport()
-        for found in self.corrections.values():
-            report.add(found)
-        return report
 
 
 def onto_file_timeline(

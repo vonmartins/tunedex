@@ -55,6 +55,7 @@ from tunedex.store import FileState, Store, StoreError
 from tunedex.store.operations import RefreshState, RelocateTrack
 from tunedex.tagwrite.writer import write_tags
 from tunedex.timing.apply import legacy_onto_file_timeline
+from tunedex.timing.report import TimingReport
 
 Confirm = Callable[[Plan], bool]
 """Asked with the plan before applying it; returns whether to go ahead."""
@@ -158,6 +159,7 @@ class Engine:
             rebased=imported.rebased,
             conflicts=imported.conflicts,
             warnings=imported.warnings,
+            timing=imported.timing,
         )
 
     def plan_fix(self, ruleset: RuleSet, under: str | os.PathLike[str] | None = None) -> Plan:
@@ -316,6 +318,7 @@ class Engine:
             losses=write_plan.losses,
             warnings=(*write_plan.warnings, *read_warnings),
             conflicts=merge.conflicts,
+            timing=TimingReport.of(write_plan.timing.values()),
         )
 
     def plan_write_tags(self, under: str | os.PathLike[str] | None = None) -> Plan:

@@ -133,7 +133,10 @@ def test_export_after_an_edit(engine: Engine, store: Store, profile: Path) -> No
     cue = dataclasses.replace(track.cues[0], start_us=2_000_000)
     store.update_track(dataclasses.replace(track, cues=(cue,)))
 
-    engine.apply(engine.plan_export(MIXXX, profile), assume_yes)
+    plan = engine.plan_export(MIXXX, profile)
+    engine.apply(plan, assume_yes)
 
+    assert plan.timing is not None
+    assert (plan.timing.corrected, plan.timing.not_corrected) == (1, {})
     assert abs(stored_cue(profile) - 2_025_057 * 44_100 * 2 / 1_000_000) <= 1
     assert engine.plan_import(MIXXX, profile).empty

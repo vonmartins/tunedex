@@ -116,6 +116,10 @@ def plan_lines(plan: Plan, *, limit: int = 20) -> list[Line]:
                 "conflicts",
             )
         )
+    if plan.timing is not None:
+        first, *reasons = plan.timing.lines()
+        lines.append(_line(first, "heading"))
+        lines.extend(_line(text, "warning") for text in reasons)
     if plan.losses:
         lines.append(_line(f"Losses: {len(plan.losses)}", "heading"))
         for loss in plan.losses:
@@ -273,6 +277,7 @@ def to_json(plan: Plan, result: ApplyResult | None = None) -> dict[str, JSONValu
         "warnings": list(plan.warnings),
         "conflicts": [_conflict_json(c) for c in plan.conflicts],
         "tags": [_tags_json(t) for t in plan.tags],
+        "timing": None if plan.timing is None else plan.timing.to_json(),
         "snapshot_bytes": plan.snapshot_bytes,
         "result": None if result is None else apply_result_json(result),
     }

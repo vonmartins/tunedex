@@ -32,6 +32,14 @@ class TimingReport:
         else:
             self.not_corrected[correction.reason, correction.detail] += 1
 
+    @classmethod
+    def of(cls, corrections: Iterable[Correction]) -> "TimingReport | None":
+        """The report of ``corrections``, or ``None`` when there are none."""
+        report = cls()
+        for found in corrections:
+            report.add(found)
+        return None if report.empty else report
+
     def extend(self, others: Iterable["TimingReport"]) -> None:
         for other in others:
             self.corrected += other.corrected

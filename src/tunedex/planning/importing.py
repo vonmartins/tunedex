@@ -46,6 +46,7 @@ from tunedex.store.operations import (
 )
 from tunedex.timing.apply import legacy_offset, rebased, recorded
 from tunedex.timing.convert import move_values
+from tunedex.timing.report import TimingReport
 
 _NO_TRACK_DIFF = Capabilities(track_fields=frozenset(), folders=True)
 
@@ -60,6 +61,7 @@ class ImportPlan:
     warnings: tuple[str, ...]
     rebased: int
     """Tracks whose merge base changed without any field change."""
+    timing: TimingReport | None = None
 
 
 def merged_fields(capabilities: Capabilities, *, updated: bool = False) -> tuple[str, ...]:
@@ -230,6 +232,7 @@ def plan_import(
         conflicts=tuple(conflicts),
         warnings=(*read.warnings, *found_warnings, *warnings, *_missing_files(changes)),
         rebased=rebased_count,
+        timing=TimingReport.of(read.timing.values()),
     )
 
 

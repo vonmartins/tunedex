@@ -1,11 +1,13 @@
 """``tunedex import rekordbox`` (specs/cli)."""
 
 import json
+import shutil
 from pathlib import Path
 
 from typer.testing import CliRunner
 
-from support.audio import tagged_copy
+from support.audio import CLIPS, tagged_copy
+from support.mp3 import mp3
 from support.rekordbox import RekordboxXml, playlist
 from tunedex.cli import app
 from tunedex.store import Store
@@ -96,3 +98,65 @@ def test_collection_from_another_computer(tmp_path: Path) -> None:
     with Store.open(tmp_path / "home" / "library.db") as store:
         (track,) = store.list_tracks()
     assert (track.title, Path(track.path)) == ("A", (here / "a.mp3").absolute())
+
+
+def mixed_library(tmp_path: Path) -> Path:
+    """10 tracks with cues: 6 MP3 with a LAME header, 3 FLAC and 1 MP3 by Lavf."""
+    music = tmp_path / "music"
+    music.mkdir()
+    xml = RekordboxXml(version="7.3.0")
+    files: list[Path] = []
+    for n in range(6):
+        files.append(music / f"lame{n}.mp3")
+        files[-1].write_bytes(mp3())
+    for n in range(3):
+        files.append(music / f"lossless{n}.flac")
+        shutil.copyfile(CLIPS / "silence.flac", files[-1])
+    files.append(music / "lavf.mp3")
+    files[-1].write_bytes(mp3(encoder="Lavf58.76"))
+    for file in files:
+        xml.add_mark(xml.add_track(file.as_posix()), "1.000", num=0)
+    xml.add_track((music / "no-cues.mp3").as_posix())
+    return xml.write(tmp_path / "rekordbox.xml")
+
+
+def test_mixed_library_timing(tmp_path: Path) -> None:
+    path = mixed_library(tmp_path)
+    home = ["--home", str(tmp_path / "home")]
+
+    document = json.loads(
+        runner.invoke(app, [*home, "import", "rekordbox", str(path), "--json"]).stdout
+    )
+    text = runner.invoke(app, [*home, "import", "rekordbox", str(path)]).stdout
+
+    assert document["timing"] == {
+        "corrected": 9,
+        "not_corrected": [
+            {
+                "reason": "no_offset_for_case",
+                "detail": "MP3 with an Info frame by another encoder",
+                "tracks": 1,
+                "text": "no offset is measured for MP3 with an Info frame by another encoder",
+            }
+        ],
+    }
+    assert "Timing: 9 tracks corrected, 1 not corrected\n" in text
+    assert (
+        "  1 not corrected: no offset is measured for MP3 with an Info frame by another encoder"
+        in text
+    )
+
+
+def test_plan_without_times_says_nothing_about_timing(tmp_path: Path) -> None:
+    xml = RekordboxXml()
+    xml.add_track("/music/a.mp3", Name="A")
+    path = xml.write(tmp_path / "rekordbox.xml")
+    home = ["--home", str(tmp_path / "home")]
+
+    document = json.loads(
+        runner.invoke(app, [*home, "import", "rekordbox", str(path), "--json"]).stdout
+    )
+    text = runner.invoke(app, [*home, "import", "rekordbox", str(path)]).stdout
+
+    assert document["timing"] is None
+    assert "Timing" not in text

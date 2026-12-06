@@ -13,6 +13,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from tunedex.timing.table import Reason
+
 Schema = dict[str, Any]
 
 DRAFT = "https://json-schema.org/draft/2020-12/schema"
@@ -235,6 +237,28 @@ def _plan() -> Schema:
             ),
             "snapshot_bytes": nullable(INTEGER),
             "result": nullable(ref("apply_result")),
+            "timing": described(
+                nullable(
+                    result(
+                        {
+                            "corrected": INTEGER,
+                            "not_corrected": array(
+                                result(
+                                    {
+                                        "reason": enum(*(r.value for r in Reason)),
+                                        "detail": nullable(STRING),
+                                        "tracks": INTEGER,
+                                        "text": STRING,
+                                    }
+                                )
+                            ),
+                        }
+                    )
+                ),
+                "How many tracks' cue and grid times were moved between the app's"
+                " timeline and the file's, and the others by reason; null when the plan"
+                " reads or writes no times.",
+            ),
         },
         description="A plan, as the tunedex-plan document of the command line.",
     )
