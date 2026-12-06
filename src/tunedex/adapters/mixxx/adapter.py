@@ -17,6 +17,8 @@ from tunedex.adapters.mixxx.running import mixxx_running
 from tunedex.adapters.mixxx.writer import UPDATED_FIELDS, MixxxWriter
 from tunedex.model.cue import CueKind
 from tunedex.model.library import Library
+from tunedex.timing.apply import onto_file_timeline
+from tunedex.timing.table import mixxx_offsets
 
 CAPABILITIES = Capabilities(
     track_fields=frozenset(
@@ -82,7 +84,13 @@ class MixxxAdapter:
         options = options or ReadOptions()
         mixxx = reader.MixxxReader(options.path_mapping)
         library = mixxx.read(location)
-        return ReadResult(library=library, warnings=tuple(mixxx.warnings), keys=mixxx.keys)
+        corrected = onto_file_timeline(library, mixxx_offsets())
+        return ReadResult(
+            library=corrected.library,
+            warnings=tuple(mixxx.warnings),
+            keys=mixxx.keys,
+            timing=corrected.corrections,
+        )
 
     def plan_write(
         self, library: Library, location: Path, options: WriteOptions | None = None

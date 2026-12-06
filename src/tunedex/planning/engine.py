@@ -54,6 +54,7 @@ from tunedex.sources.folder_scan import quick_hash, scan_folder
 from tunedex.store import FileState, Store, StoreError
 from tunedex.store.operations import RefreshState, RelocateTrack
 from tunedex.tagwrite.writer import write_tags
+from tunedex.timing.apply import legacy_onto_file_timeline
 
 Confirm = Callable[[Plan], bool]
 """Asked with the plan before applying it; returns whether to go ahead."""
@@ -261,7 +262,8 @@ class Engine:
             raise PlanError("choose either selected playlists or modified ones, not both")
         location = Path(location).absolute()
         path_mapping = path_mapping or PathMapping()
-        library = self.store.load_library()
+        # Targets are read on the files' timeline, so the library is compared on it too.
+        library = legacy_onto_file_timeline(self.store.load_library())
         target = target_name(adapter.name, location)
         capabilities = adapter.capabilities
 

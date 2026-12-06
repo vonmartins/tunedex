@@ -11,7 +11,7 @@ def test_mixed_library() -> None:
     files = [TimingCase.MP3_LAME] * 6 + [TimingCase.LOSSLESS] * 3
     files += [TimingCase.MP3_OTHER_ENCODER]
     for case in files:
-        report.add("rekordbox", correction(offsets, FileTiming(case, 44100)))
+        report.add(correction(offsets, FileTiming(case, 44100)))
 
     assert report.to_json() == {
         "corrected": 9,
@@ -33,15 +33,14 @@ def test_mixed_library() -> None:
 def test_reasons_with_their_platform_version_or_file() -> None:
     report = TimingReport()
     lame = FileTiming(TimingCase.MP3_LAME, 44100)
-    old = rekordbox_offsets("rekordbox", "4.2")
-    report.add("rekordbox", correction(old, lame), old.detail)
+    report.add(correction(rekordbox_offsets("rekordbox", "4.2"), lame))
     mac = mixxx_offsets("darwin")
-    report.add("mixxx", correction(mac, lame), mac.detail)
-    report.add("mixxx", correction(mac, None, exists=False))
+    report.add(correction(mac, lame))
+    report.add(correction(mac, None, exists=False))
 
     assert [line.strip() for line in report.lines()[1:]] == [
         "1 not corrected: the file is not on this computer",
-        "1 not corrected: no offset is measured for this app on darwin",
+        "1 not corrected: no offset is measured for Mixxx on macOS",
         "1 not corrected: no offset is measured for rekordbox 4.2",
     ]
 

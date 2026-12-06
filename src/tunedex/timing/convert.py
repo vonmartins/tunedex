@@ -2,10 +2,14 @@
 
 import dataclasses
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 from tunedex.model.beatgrid import BeatGrid, BeatMarker
 from tunedex.model.cue import Cue, CueKind
+from tunedex.model.encoding import to_json
+from tunedex.model.unmapped import JSONValue
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,3 +73,57 @@ def _move_marker(marker: BeatMarker, delta_us: int) -> BeatMarker:
         forward = round(position + beats * period_us)
     beat = (marker.beat - 1 + beats) % 4 + 1
     return dataclasses.replace(marker, position_us=forward, beat=beat)
+
+
+def move_values(values: Mapping[str, JSONValue], delta_us: int) -> dict[str, JSONValue]:
+    """Field values as canonical JSON (a merge base) with their times moved like ``move_times``.
+
+    Only ``cues`` and ``beatgrid`` change; values that do not decode are kept as they are.
+    """
+    moved = dict(values)
+    if delta_us == 0:
+        return moved
+    try:
+        cues = tuple(_cue(c) for c in _list(values.get("cues")))
+        grid = _grid(values.get("beatgrid"))
+    except (KeyError, TypeError, ValueError):  # ValidationError is a ValueError
+        return moved
+    result = move_times(cues, grid, delta_us)
+    if "cues" in values:
+        moved["cues"] = to_json(result.cues)
+    if "beatgrid" in values:
+        moved["beatgrid"] = to_json(result.beatgrid)
+    return moved
+
+
+def _list(value: JSONValue) -> list[Any]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise TypeError("not a list")
+    return value
+
+
+def _cue(value: Any) -> Cue:
+    return Cue(
+        kind=CueKind(value["kind"]),
+        start_us=value["start_us"],
+        slot=value.get("slot"),
+        name=value.get("name"),
+        color=value.get("color"),
+        end_us=value.get("end_us"),
+        active=value.get("active", False),
+        unmapped=value.get("unmapped") or {},
+    )
+
+
+def _grid(value: JSONValue) -> BeatGrid | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise TypeError("not an object")
+    markers = tuple(
+        BeatMarker(position_us=m["position_us"], bpm=m["bpm"], beat=m.get("beat", 1))
+        for m in _list(value["markers"])
+    )
+    return BeatGrid(markers=markers)

@@ -5,7 +5,9 @@ from hypothesis import strategies as st
 
 from tunedex.model.beatgrid import BeatGrid, BeatMarker
 from tunedex.model.cue import Cue, CueKind
-from tunedex.timing.convert import move_times
+from tunedex.model.encoding import to_json
+from tunedex.model.unmapped import JSONValue
+from tunedex.timing.convert import move_times, move_values
 
 LAME_44_REKORDBOX = 50_113
 
@@ -86,3 +88,25 @@ def test_moving_there_and_back_returns_the_original(
 
     assert (back.cues, back.beatgrid) == (cues, beatgrid)
     assert there.started_at_zero == there.loops_dropped == 0
+
+
+def test_merge_base_moves_like_the_track() -> None:
+    cues = (
+        Cue(kind=CueKind.HOT, start_us=10_000, slot=0),
+        Cue(kind=CueKind.LOOP, start_us=1_000_000, end_us=3_000_000, slot=1, active=True),
+    )
+    grid = BeatGrid(markers=(BeatMarker(position_us=20_000, bpm=120.0, beat=1),))
+    base = {"title": "x", "cues": to_json(cues), "beatgrid": to_json(grid)}
+    moved = move_times(cues, grid, -25_057)
+
+    assert move_values(base, -25_057) == {
+        "title": "x",
+        "cues": to_json(moved.cues),
+        "beatgrid": to_json(moved.beatgrid),
+    }
+
+
+def test_merge_base_that_does_not_decode_is_kept() -> None:
+    base: dict[str, JSONValue] = {"cues": [{"kind": "nonsense", "start_us": 1}]}
+
+    assert move_values(base, 1_000) == base

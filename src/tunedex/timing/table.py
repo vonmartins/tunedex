@@ -33,6 +33,7 @@ REKORDBOX = {TimingCase.LOSSLESS: 0, TimingCase.MP3_NO_INFO: 1058, TimingCase.MP
 LOSSLESS_ONLY = {TimingCase.LOSSLESS: 0}
 
 MIXXX_PLATFORMS = ("linux", "win32")
+_PLATFORMS = {"darwin": "macOS", "linux": "Linux", "win32": "Windows"}
 REKORDBOX_VERSIONS = range(5, 8)
 
 
@@ -55,7 +56,7 @@ class Offsets:
     limited: Reason | None = None
     """Set when only some cases apply because of the platform or the app's version."""
     detail: str | None = None
-    """The platform or version that limited the offsets, for people."""
+    """What limited the offsets, for people, such as "Mixxx on macOS"."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +70,8 @@ class Correction:
     """The table's offset in samples, when corrected."""
     reason: Reason | None = None
     """Why not corrected; ``None`` when corrected."""
+    detail: str | None = None
+    """What the reason is about: the timing case, platform or version, for people."""
 
     @property
     def corrected(self) -> bool:
@@ -80,11 +83,13 @@ def offset_us(samples: int, sample_rate: int) -> int:
     return (samples * 1_000_000 + sample_rate // 2) // sample_rate
 
 
-def mixxx_offsets(platform: str = sys.platform) -> Offsets:
-    """Mixxx's offsets on the system tunedex runs on, where its database lives."""
+def mixxx_offsets(platform: str | None = None) -> Offsets:
+    """Mixxx's offsets on ``platform``, by default the system tunedex runs on."""
+    platform = sys.platform if platform is None else platform
     if platform in MIXXX_PLATFORMS:
         return Offsets("mixxx", MIXXX)
-    return Offsets("mixxx", LOSSLESS_ONLY, Reason.UNMEASURED_PLATFORM, platform)
+    name = _PLATFORMS.get(platform, platform)
+    return Offsets("mixxx", LOSSLESS_ONLY, Reason.UNMEASURED_PLATFORM, f"Mixxx on {name}")
 
 
 def rekordbox_offsets(product: str | None, version: str | None) -> Offsets:
@@ -108,8 +113,9 @@ def correction(offsets: Offsets, timing: FileTiming | None, *, exists: bool = Tr
         )
     samples = offsets.by_case.get(timing.case)
     if samples is None:
-        reason = offsets.limited or Reason.NO_OFFSET_FOR_CASE
-        return Correction(0, timing, reason=reason)
+        if offsets.limited is not None:
+            return Correction(0, timing, reason=offsets.limited, detail=offsets.detail)
+        return Correction(0, timing, reason=Reason.NO_OFFSET_FOR_CASE, detail=timing.case.text)
     if samples == 0:
         return Correction(0, timing, samples=0)
     if timing.sample_rate is None:

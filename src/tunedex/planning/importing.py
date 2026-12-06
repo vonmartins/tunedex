@@ -20,7 +20,7 @@ from tunedex.model.encoding import to_json
 from tunedex.model.ids import NodeId, TrackId, new_node_id
 from tunedex.model.library import Library
 from tunedex.model.playlist import Folder, Node, Playlist
-from tunedex.model.track import Track
+from tunedex.model.track import FILE_TIMELINE, Track
 from tunedex.model.unmapped import JSONValue
 from tunedex.planning.diff import added_fields, diff_export, diff_tracks
 from tunedex.planning.model import (
@@ -44,6 +44,8 @@ from tunedex.store.operations import (
     ReplaceSourceFolder,
     UpdateImportedTrack,
 )
+from tunedex.timing.apply import legacy_offset, rebased, recorded
+from tunedex.timing.convert import move_values
 
 _NO_TRACK_DIFF = Capabilities(track_fields=frozenset(), folders=True)
 
@@ -120,18 +122,31 @@ def plan_import(
     changes: list[TrackChange] = []
     conflicts: list[FieldConflict] = []
     warnings: list[str] = []
-    rebased = 0
+    rebased_count = 0
+    stored_tracks = dict(library_tracks)
+    timings = {track_id: recorded(found) for track_id, found in read.timing.items()}
     ids: dict[TrackId, TrackId] = {}  # id in the read library -> id in tunedex
     matched: set[TrackId] = set()
     into_kept: list[tuple[Track, Track, str | None, dict[str, JSONValue]]] = []
 
     def update(theirs: Track, mine: Track, key: str | None, values: dict[str, JSONValue]) -> None:
-        nonlocal rebased
+        nonlocal rebased_count
         if mine.id in matched:
             warnings.append(f"skipped {theirs.path}: another source item already matched it")
             return
         matched.add(mine.id)
-        merged, disagreements = _merge(mine, bases.get(mine.id), theirs, fields, adapter.name)
+        base = bases.get(mine.id)
+        if mine.timeline != FILE_TIMELINE:
+            # Times from before timing correction: on the file's timeline from now on.
+            # The base moves with them when they are on this source's timeline.
+            found = read.timing.get(theirs.id)
+            if mine.timeline == adapter.name and found is not None:
+                offset = found.offset_us
+                base = None if base is None else move_values(base, -offset)
+            else:
+                offset = legacy_offset(mine)
+            mine = library_tracks[mine.id] = rebased(mine, offset)
+        merged, disagreements = _merge(mine, base, theirs, fields, adapter.name)
         conflicts.extend(
             FieldConflict(
                 track_id=mine.id,
@@ -143,16 +158,19 @@ def plan_import(
             )
             for d in disagreements
         )
+        stored = stored_tracks[mine.id]
         library_tracks[mine.id] = merged
-        if merged != mine:
-            operations.append(UpdateImportedTrack(merged, source, values, key))
+        timing = timings.get(theirs.id)
+        if merged != stored:
+            operations.append(UpdateImportedTrack(merged, source, values, key, timing))
+            # Compared on the same timeline, so rebasing times alone is no field change.
             if fields_changed := diff_tracks(mine, merged):
                 changes.append(_change("updated", merged, fields_changed))
             else:
-                rebased += 1
+                rebased_count += 1
         elif bases.get(mine.id) != values or (key is not None and linked_keys.get(mine.id) != key):
-            operations.append(RecordSourceValues(mine.id, source, values, key))
-            rebased += 1
+            operations.append(RecordSourceValues(mine.id, source, values, key, timing))
+            rebased_count += 1
 
     for theirs in sorted(read.library.tracks.values(), key=lambda t: t.path):
         if theirs.id in skipped:
@@ -172,7 +190,7 @@ def plan_import(
             into_kept.append((theirs, library_tracks[merged_into], key, values))
             continue
         if mine is None:
-            operations.append(AddImportedTrack(theirs, source, values, key))
+            operations.append(AddImportedTrack(theirs, source, values, key, timings.get(theirs.id)))
             changes.append(_change("added", theirs, added_fields(theirs)))
             ids[theirs.id] = theirs.id
             library_tracks[theirs.id] = theirs
@@ -211,7 +229,7 @@ def plan_import(
         nodes=nodes,
         conflicts=tuple(conflicts),
         warnings=(*read.warnings, *found_warnings, *warnings, *_missing_files(changes)),
-        rebased=rebased,
+        rebased=rebased_count,
     )
 
 

@@ -11,17 +11,9 @@ _REASONS = {
     Reason.NO_OFFSET_FOR_CASE: "no offset is measured for {detail}",
     Reason.FILE_MISSING: "the file is not on this computer",
     Reason.FILE_UNREADABLE: "the file's start could not be read",
-    Reason.UNMEASURED_PLATFORM: "no offset is measured for this app on {detail}",
+    Reason.UNMEASURED_PLATFORM: "no offset is measured for {detail}",
     Reason.UNMEASURED_VERSION: "no offset is measured for {detail}",
 }
-
-
-def _detail(app: str, correction: Correction, limited: str | None) -> str | None:
-    if correction.reason is Reason.NO_OFFSET_FOR_CASE and correction.timing is not None:
-        return correction.timing.case.text
-    if correction.reason in (Reason.UNMEASURED_PLATFORM, Reason.UNMEASURED_VERSION):
-        return limited or app
-    return None
 
 
 @dataclass
@@ -33,12 +25,12 @@ class TimingReport:
         default_factory=Counter[tuple[Reason, str | None]]
     )
 
-    def add(self, app: str, correction: Correction, limited: str | None = None) -> None:
-        """Count one track's correction in ``app``; ``limited`` names its platform or version."""
+    def add(self, correction: Correction) -> None:
+        """Count one track's correction."""
         if correction.reason is None:
             self.corrected += 1
         else:
-            self.not_corrected[correction.reason, _detail(app, correction, limited)] += 1
+            self.not_corrected[correction.reason, correction.detail] += 1
 
     def extend(self, others: Iterable["TimingReport"]) -> None:
         for other in others:
