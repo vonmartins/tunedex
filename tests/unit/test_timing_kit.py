@@ -9,6 +9,7 @@ from timing_kit import (
     FIRST_BEAT_S,
     LAME_TOTAL_DELAY,
     PERIOD_S,
+    case_letter,
     crc16,
     first_frame,
     fix_command,
@@ -133,15 +134,15 @@ def test_header_variants_change_only_the_header(tmp_path: Path) -> None:
     subprocess.run(["lame", "--silent", "-b", "320", str(source), str(mp3)], check=True)
     data = mp3.read_bytes()
     original = first_frame(data)
-    assert original.case == "D"
+    assert case_letter(original) == "D"
 
     variants = header_variants(data)
-    assert first_frame(variants["ffmpeg-string"]).case == "B"
+    assert case_letter(first_frame(variants["ffmpeg-string"])) == "B"
     assert first_frame(variants["lame3-string"]).encoder == "LAME3.100"
-    assert first_frame(variants["lame3-string"]).case == "D"
+    assert case_letter(first_frame(variants["lame3-string"])) == "D"
     assert first_frame(variants["bad-crc"]).crc_ok is False
-    assert first_frame(variants["no-lame-extension"]).case == "grey"
-    assert first_frame(variants["no-info-frame"]).case == "A"
+    assert case_letter(first_frame(variants["no-lame-extension"])) == "grey"
+    assert case_letter(first_frame(variants["no-info-frame"])) == "A"
     # Everything after the first frame is the same audio.
     tail = data[original.offset + original.size :]
     for name in ("ffmpeg-string", "lame3-string", "bad-crc", "no-lame-extension"):

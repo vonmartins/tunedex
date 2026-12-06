@@ -36,6 +36,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from tunedex.timing.cases import TimingCase, mp3_case
+from tunedex.timing.mp3 import Frame, crc16, first_frame
+
 BPM = 120.0
 PERIOD_S = 60 / BPM
 FIRST_BEAT_S = 1.0
@@ -115,97 +118,17 @@ def write_wav(path: Path, sample_rate: int, lead_in: str = "silence") -> None:
 # MP3 headers
 
 
-def crc16(data: bytes) -> int:
-    """CRC-16/ARC, the checksum of the LAME tag."""
-    crc = 0
-    for byte in data:
-        crc ^= byte
-        for _ in range(8):
-            crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
-    return crc
-
-
-_BITRATES = {
-    True: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
-    False: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+# The kit's names for the timing cases of the core.
+CASE_LETTERS = {
+    TimingCase.MP3_NO_INFO: "A",
+    TimingCase.MP3_OTHER_ENCODER: "B",
+    TimingCase.MP3_LAME: "D",
 }
-_RATES = {3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000]}
 
 
-@dataclass(frozen=True)
-class Frame:
-    """The first MPEG audio frame of a file and its Xing/Info tag, if any."""
-
-    offset: int  # byte offset of the frame in the file
-    size: int
-    tag: str  # "Xing", "Info", "VBRI" or "none"
-    lame_offset: int | None  # offset of the LAME extension within the frame
-    encoder: str | None
-    crc_ok: bool | None
-
-    @property
-    def case(self) -> str:
-        """The timing case: A (no tag), B (tag of another encoder), D (LAME tag), or grey."""
-        if self.tag == "none":
-            return "A"
-        if self.tag == "VBRI":
-            return "grey"
-        encoder = self.encoder or ""
-        if self.crc_ok and encoder.startswith("LAME"):
-            return "D"
-        if self.crc_ok and encoder[:4] in ("Lavc", "Lavf"):
-            return "B"
-        return "grey"
-
-
-def _frame_header(data: bytes) -> tuple[int, int] | None:
-    """Size and side-info length of a Layer III frame header, or None."""
-    if len(data) < 4 or data[0] != 0xFF or (data[1] & 0xE0) != 0xE0:
-        return None
-    version, layer = (data[1] >> 3) & 3, (data[1] >> 1) & 3
-    bitrate_index, rate_index = data[2] >> 4, (data[2] >> 2) & 3
-    if version == 1 or layer != 1 or bitrate_index in (0, 15) or rate_index == 3:
-        return None
-    mpeg1 = version == 3
-    rate = _RATES[version][rate_index]
-    bitrate = _BITRATES[mpeg1][bitrate_index] * 1000
-    size = (144 if mpeg1 else 72) * bitrate // rate + ((data[2] >> 1) & 1)
-    mono = (data[3] >> 6) == 3
-    side = (17 if mono else 32) if mpeg1 else (9 if mono else 17)
-    return size, side
-
-
-def first_frame(data: bytes) -> Frame:
-    """Find the first frame after any ID3v2 tag and read its Xing/Info tag."""
-    offset = 0
-    while data[offset : offset + 3] == b"ID3":
-        size_bytes = data[offset + 6 : offset + 10]
-        size = 0
-        for byte in size_bytes:
-            size = (size << 7) | byte
-        offset += size + 10 + (10 if data[offset + 5] & 0x10 else 0)
-    while offset < len(data) - 4:
-        header = _frame_header(data[offset : offset + 4])
-        if header and _frame_header(data[offset + header[0] : offset + header[0] + 4]):
-            break
-        offset += 1
-    else:
-        raise ValueError("no MPEG audio frame found")
-    size, side = header
-    frame = data[offset : offset + size]
-    start = 4 + side
-    tag = frame[start : start + 4]
-    if tag in (b"Xing", b"Info"):
-        (flags,) = struct.unpack(">I", frame[start + 4 : start + 8])
-        lame = start + 8 + sum(n for bit, n in ((1, 4), (2, 4), (4, 100), (8, 4)) if flags & bit)
-        encoder = frame[lame : lame + 9].decode("latin1").rstrip("\0 ") or None
-        crc_ok = None
-        if len(frame) >= lame + 36:
-            (stored,) = struct.unpack(">H", frame[lame + 34 : lame + 36])
-            crc_ok = crc16(frame[: lame + 34]) == stored
-        return Frame(offset, size, tag.decode(), lame, encoder, crc_ok)
-    kind = "VBRI" if frame[36:40] == b"VBRI" else "none"
-    return Frame(offset, size, kind, None, None, None)
+def case_letter(frame: Frame) -> str:
+    """A (no tag), B (tag of another encoder), D (LAME tag), or grey."""
+    return CASE_LETTERS.get(mp3_case(frame), "grey")
 
 
 def _with_crc(data: bytearray, frame: Frame) -> None:
@@ -397,7 +320,9 @@ def build(out: Path, lead_in: str = "silence") -> list[dict[str, object]]:
         entry["sha256"] = hashlib.sha256(data).hexdigest()
         if str(entry["file"]).endswith(".mp3"):
             frame = first_frame(data)
-            entry.update(case=frame.case, tag=frame.tag, encoder=frame.encoder, crc_ok=frame.crc_ok)
+            entry.update(
+                case=case_letter(frame), tag=frame.tag, encoder=frame.encoder, crc_ok=frame.crc_ok
+            )
     manifest = {
         "bpm": BPM,
         "first_beat_s": FIRST_BEAT_S,
