@@ -171,3 +171,21 @@ def test_a_library_being_created_reads_as_empty_until_it_is_ready(
         assert len(reader.store().list_tracks()) == 3
     finally:
         reader.close()
+
+
+def test_tracks_say_their_timeline(home: Path, tmp_path: Path) -> None:
+    make_library(
+        home,
+        [
+            Track(path_origin=str(tmp_path / "a.mp3"), title="a"),
+            Track(path_origin=str(tmp_path / "b.mp3"), title="b", timeline="mixxx"),
+        ],
+    )
+    server = ThreadServer(home)
+    try:
+        server.client.hello()
+        page = server.client.call("library.tracks", {})
+    finally:
+        server.close()
+
+    assert [t["timeline"] for t in page["tracks"]] == ["file", "mixxx"]

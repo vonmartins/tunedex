@@ -106,6 +106,7 @@ def test_list_ordered_and_as_json(tmp_path: Path, music: Path) -> None:
     assert (document["format"], document["version"]) == ("tunedex-tracks", 1)
     assert [t["title"] for t in document["tracks"]] == ["Fall", "Glow", "Rise"]
     assert document["tracks"][0]["bpm"] == 128.0
+    assert {t["timeline"] for t in document["tracks"]} == {"file"}
 
 
 def test_list_by_playlist_folder_and_under(tmp_path: Path, music: Path) -> None:

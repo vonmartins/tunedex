@@ -531,6 +531,14 @@
             }
           ]
         },
+        "timeline": {
+          "enum": [
+            "file",
+            "mixxx",
+            "rekordbox"
+          ],
+          "description": "The timeline the cue, loop and grid times are on: the file's own, or an app's for times stored before timing correction."
+        },
         "unmapped": {
           "type": "object"
         }
@@ -576,6 +584,7 @@
         "remixer",
         "sample_rate",
         "tags",
+        "timeline",
         "title",
         "track_number",
         "unmapped",

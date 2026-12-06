@@ -133,6 +133,11 @@ def _track() -> Schema:
         "tags": array(STRING),
         "cues": array(ref("cue")),
         "beatgrid": nullable(ref("beatgrid")),
+        "timeline": described(
+            enum("file", "mixxx", "rekordbox"),
+            "The timeline the cue, loop and grid times are on: the file's own, or an"
+            " app's for times stored before timing correction.",
+        ),
         "unmapped": OBJECT,
     }
     return result(
