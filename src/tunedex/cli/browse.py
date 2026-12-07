@@ -28,32 +28,60 @@ _NOT_LISTED = frozenset({"id", "path", "path_origin", "cues", "beatgrid", "unmap
 def list_tracks(
     ctx: typer.Context,
     where: _options.Where = None,
+    any_of: _options.AnyOf = None,
+    search: _options.Search = None,
     under: _options.Under = None,
     playlist: _options.Playlists = None,
+    source: _options.Sources = None,
     missing: _options.Missing = False,
+    sort: Annotated[
+        str | None,
+        typer.Option(
+            "--sort",
+            help="Order by this field, as in --where, or by position in the one --playlist.",
+            show_default=False,
+        ),
+    ] = None,
+    descending: Annotated[
+        bool, typer.Option("--descending", help="With --sort: largest or last first.")
+    ] = False,
     as_json: _options.Json = False,
     _no_color: _options.NoColor = False,
 ) -> None:
     """List the library's tracks, one per line, by artist and title.
 
     Example: tunedex list --where "genre=Techno" --where "bpm>130"
+
+    Example: tunedex list --playlist Sets/Friday --sort position
     """
     with reported_errors(as_json):
         folder = _paths.optional_folder(under)
         conditions = [query.parse_where(text) for text in where or ()]
+        alternatives = [query.parse_where(text) for text in any_of or ()]
         with home_of(ctx).engine() as engine:
             tracks = query.select(
                 engine.store,
                 where=conditions,
+                any_of=alternatives,
+                search=search,
                 under=folder,
                 playlists=playlist or (),
+                sources=source or (),
                 missing=missing,
+                sort=None if sort is None else query.Sort(sort, descending),
             )
     if as_json:
         document = documents.tracks_document(tracks)
         typer.echo(json.dumps(document, ensure_ascii=False, indent=2))
         return
     _console.echo_rows(_track_table(tracks))
+
+
+def _length(duration_us: int) -> str:
+    """A total length as H:MM:SS, or M:SS under an hour."""
+    minutes, seconds = divmod(round(duration_us / 1_000_000), 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes}:{seconds:02}"
 
 
 def _track_table(tracks: Sequence[Track]) -> list[list[Line]]:
@@ -94,8 +122,9 @@ def _track_table(tracks: Sequence[Track]) -> list[list[Line]]:
             ]
         )
     noun = "track" if len(tracks) == 1 else "tracks"
+    length = _length(sum(t.duration_us or 0 for t in tracks))
     where = "" if folder is None else f" in {home_short(folder)}/"
-    lines.append([(f"{len(tracks)} {noun}{where}", "notice")])
+    lines.append([(f"{len(tracks)} {noun}{where}, {length}", "notice")])
     return lines
 
 
