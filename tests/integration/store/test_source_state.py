@@ -186,3 +186,13 @@ def test_sources_listed(store: Store) -> None:
     assert [(s.name, s.imported_at) for s in store.sources()] == [(SOURCE, NOW)]
     assert store.sources_of(track.id) == [SOURCE]
     assert store.sources_of(other.id) == []
+
+
+def test_source_tracks(store: Store) -> None:
+    track = Track(path_origin="/music/a.mp3", title="A")
+    other = Track(path_origin="/music/b.mp3", title="B")
+    store.add_track(other)
+    store.apply_operations(imported(track, Folder(name="Mixxx")))
+
+    assert store.source_tracks(SOURCE) == {track.id}
+    assert store.source_tracks("beets-000000000000") == set()

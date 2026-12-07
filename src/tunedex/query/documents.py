@@ -5,11 +5,12 @@ Each document names its format and version, which are part of the JSON contract.
 
 from collections.abc import Sequence
 from pathlib import Path
+from typing import cast
 
 from tunedex.model.encoding import to_json
 from tunedex.model.track import Track
 from tunedex.model.unmapped import JSONValue
-from tunedex.query.browse import Status, TrackView, TreeNode
+from tunedex.query.browse import Status, TrackView, TreeNode, present
 
 STATUS_FORMAT = "tunedex-status"
 TRACKS_FORMAT = "tunedex-tracks"
@@ -45,7 +46,14 @@ def status_document(home: Path, library_exists: bool, summary: Status) -> dict[s
 
 
 def tracks_document(tracks: Sequence[Track]) -> dict[str, JSONValue]:
-    return {"format": TRACKS_FORMAT, "version": 1, "tracks": [to_json(t) for t in tracks]}
+    """The tracks, each with whether its file is on this computer: only these are checked."""
+    listed: list[JSONValue] = [_listed(t) for t in tracks]
+    return {"format": TRACKS_FORMAT, "version": 1, "tracks": listed}
+
+
+def _listed(track: Track) -> dict[str, JSONValue]:
+    document = cast("dict[str, JSONValue]", to_json(track))
+    return {**document, "present": present(track)}
 
 
 def track_document(view: TrackView) -> dict[str, JSONValue]:

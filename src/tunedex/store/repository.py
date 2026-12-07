@@ -456,6 +456,13 @@ class Store:
         ).fetchall()
         return [name for (name,) in rows]
 
+    def source_tracks(self, name: str) -> set[TrackId]:
+        """The tracks source ``name`` brought in or last updated: those it has values for."""
+        rows = self._db.execute(
+            "SELECT track_id FROM source_values WHERE source = ?", (name,)
+        ).fetchall()
+        return {TrackId(uuid.UUID(track_id)) for (track_id,) in rows}
+
     def linked_targets(self) -> dict[TrackId, set[str]]:
         """The sources and export targets that hold each track, by name.
 

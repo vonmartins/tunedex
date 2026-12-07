@@ -17,7 +17,9 @@ from tunedex.planning.deduplicating import find_duplicates
 from tunedex.planning.model import NodeKind
 from tunedex.planning.selection import resolve_paths
 from tunedex.planning.tree import kind_of, show_path, walk
+from tunedex.query.search import matcher as search_matcher
 from tunedex.rules.conditions import Condition, field_kind, from_rule, holds
+from tunedex.rules.errors import RuleError
 from tunedex.snapshots import Snapshot, SnapshotStore
 from tunedex.store import NotFoundError, Store
 from tunedex.store.source_state import SourceInfo
@@ -36,33 +38,58 @@ class Sort:
     descending: bool = False
 
 
+POSITION = "position"
+"""The sort field that orders tracks as their one selected playlist lists them."""
+
+
 @dataclass(frozen=True, slots=True)
 class TrackPage:
     """One page of a track selection, and how many tracks the whole selection has."""
 
     tracks: tuple[Track, ...]
     total: int
+    duration_us: int = 0
+    """The summed length of the whole selection; tracks without a length count as 0."""
 
 
 def select(
     store: Store,
     *,
     where: Sequence[Condition] = (),
+    any_of: Sequence[Condition] = (),
+    search: str | None = None,
     under: str | os.PathLike[str] | None = None,
     playlists: Sequence[str] = (),
+    sources: Sequence[str] = (),
     missing: bool = False,
     sort: Sort | None = None,
     library: Library | None = None,
 ) -> list[Track]:
     """The tracks every given filter keeps, by artist, title and path, ignoring case.
 
-    ``playlists`` are paths such as ``Sets/Friday``; a folder stands for every playlist
-    and smartlist under it. With ``sort``, tracks are ordered by that field instead:
-    text ignoring case, tracks without a value last, ties by artist, title and path.
-    An unknown sort field raises ``RuleError`` naming it. ``library``, when given, is the
-    store's library already loaded: tracks are selected from it without reading the store.
+    ``where`` conditions must all hold and, when given, at least one of ``any_of``.
+    ``search`` keeps tracks holding each of its words in a searched field (see
+    ``tunedex.query.search``). ``playlists`` are paths such as ``Sets/Friday``; a folder
+    stands for every playlist and smartlist under it. ``sources`` are source names, or
+    kinds such as ``mixxx`` for every source of that kind; one that matches no source
+    raises ``RuleError``.
+
+    With ``sort``, tracks are ordered by that field instead: text ignoring case, tracks
+    without a value last, ties by artist, title and path. An unknown sort field raises
+    ``RuleError`` naming it. The field ``position`` orders tracks as the one playlist in
+    ``playlists`` lists them, each at its first entry; it raises ``RuleError`` unless
+    ``playlists`` names exactly one playlist. ``library``, when given, is the store's
+    library already loaded: tracks are selected from it without reading the store.
     """
-    value_of = None if sort is None else _sort_value(sort.field)
+    order: dict[TrackId, int] | None = None
+    value_of = None
+    if sort is not None and sort.field == POSITION:
+        library = library or store.load_library()
+        order = _positions(library, playlists)
+    elif sort is not None:
+        value_of = _sort_value(sort.field)
+    matches = search_matcher(search or "")
+    linked = _source_tracks(store, sources) if sources else None
     if library is not None:
         tracks = list(library.tracks.values())
         if under is not None:
@@ -76,10 +103,20 @@ def select(
         library = library or store.load_library()
         wanted = in_playlists(library, playlists)
         tracks = [t for t in tracks if t.id in wanted]
+    if linked is not None:
+        tracks = [t for t in tracks if t.id in linked]
     tracks = [t for t in tracks if all(c.holds(t) for c in where)]
+    if any_of:
+        tracks = [t for t in tracks if any(c.holds(t) for c in any_of)]
+    if matches is not None:
+        tracks = [t for t in tracks if matches(t)]
     if missing:
         tracks = [t for t in tracks if not present(t)]
     tracks.sort(key=_order)
+    if sort is not None and order is not None:
+        positions = order
+        tracks.sort(key=lambda t: positions[t.id], reverse=sort.descending)
+        return tracks
     if sort is None or value_of is None:
         return tracks
     values = [(value_of(t), t) for t in tracks]
@@ -93,8 +130,11 @@ def select_page(
     store: Store,
     *,
     where: Sequence[Condition] = (),
+    any_of: Sequence[Condition] = (),
+    search: str | None = None,
     under: str | os.PathLike[str] | None = None,
     playlists: Sequence[str] = (),
+    sources: Sequence[str] = (),
     missing: bool = False,
     sort: Sort | None = None,
     offset: int = 0,
@@ -103,8 +143,8 @@ def select_page(
 ) -> TrackPage:
     """The tracks ``select`` gives from position ``offset`` (from 0), at most ``limit``.
 
-    ``total`` counts the whole selection. An offset past the end gives an empty page;
-    a negative ``offset`` or a ``limit`` below 1 raises ``ValueError``.
+    ``total`` and ``duration_us`` count the whole selection. An offset past the end gives
+    an empty page; a negative ``offset`` or a ``limit`` below 1 raises ``ValueError``.
     """
     if offset < 0:
         raise ValueError(f"offset must be 0 or more, got {offset}")
@@ -113,14 +153,45 @@ def select_page(
     tracks = select(
         store,
         where=where,
+        any_of=any_of,
+        search=search,
         under=under,
         playlists=playlists,
+        sources=sources,
         missing=missing,
         sort=sort,
         library=library,
     )
     end = None if limit is None else offset + limit
-    return TrackPage(tuple(tracks[offset:end]), len(tracks))
+    duration = sum(t.duration_us or 0 for t in tracks)
+    return TrackPage(tuple(tracks[offset:end]), len(tracks), duration)
+
+
+def _source_tracks(store: Store, names: Sequence[str]) -> set[TrackId]:
+    """The tracks linked to any source named, by full name or by kind."""
+    known = [s.name for s in store.sources()]
+    found: set[TrackId] = set()
+    for name in names:
+        matched = [k for k in known if k == name or k.startswith(f"{name}-")]
+        if not matched:
+            listed = ", ".join(known) or "none"
+            raise RuleError(f"no source is named {name!r} (sources: {listed})")
+        for source in matched:
+            found |= store.source_tracks(source)
+    return found
+
+
+def _positions(library: Library, playlists: Sequence[str]) -> dict[TrackId, int]:
+    """Each track's first index in the one playlist at ``playlists``."""
+    if len(playlists) == 1:
+        (node_id,) = resolve_paths(library, playlists)
+        node = next(p.node for p in walk(library) if p.node.id == node_id)
+        if isinstance(node, Playlist):
+            order: dict[TrackId, int] = {}
+            for index, track_id in enumerate(node.entries):
+                order.setdefault(track_id, index)
+            return order
+    raise RuleError("the sort field position needs exactly one playlist, not a smartlist or folder")
 
 
 def _sort_value(field: str) -> Callable[[Track], Any] | None:
