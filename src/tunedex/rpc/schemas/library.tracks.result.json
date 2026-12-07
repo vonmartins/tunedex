@@ -14,12 +14,16 @@
     "tracks": {
       "type": "array",
       "items": {
-        "$ref": "defs.json#/$defs/track"
+        "$ref": "defs.json#/$defs/listed_track"
       }
     },
     "total": {
       "type": "integer",
       "description": "How many tracks the filters select, before paging."
+    },
+    "duration_us": {
+      "type": "integer",
+      "description": "The summed length of the selected tracks before paging, in microseconds; tracks of unknown length count as 0."
     },
     "offset": {
       "type": "integer",
@@ -27,6 +31,7 @@
     }
   },
   "required": [
+    "duration_us",
     "format",
     "offset",
     "total",

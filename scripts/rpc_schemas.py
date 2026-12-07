@@ -124,7 +124,7 @@ INTEGER_FIELDS = [
 DATE_FIELDS = ["date_added", "date_modified", "release_date", "last_played"]
 
 
-def _track() -> Schema:
+def _track(*, listed: bool = False) -> Schema:
     fields: Schema = {"id": STRING, "path": STRING, "path_origin": STRING}
     fields |= {name: nullable(STRING) for name in TEXT_FIELDS}
     fields |= {name: nullable(INTEGER) for name in INTEGER_FIELDS}
@@ -142,11 +142,14 @@ def _track() -> Schema:
         ),
         "unmapped": OBJECT,
     }
+    if listed:
+        fields["present"] = described(BOOLEAN, "Whether the file is on this computer.")
     return result(
         fields,
         description=(
-            "A track, as in the tunedex-tracks document."
-            " Clients must ignore fields they do not know."
+            "A track, as in the tunedex-tracks document"
+            + (", with whether its file is on this computer." if listed else ".")
+            + " Clients must ignore fields they do not know."
         ),
     )
 
@@ -296,6 +299,7 @@ def defs() -> Schema:
                 description="Grid markers; times in microseconds.",
             ),
             "track": _track(),
+            "listed_track": _track(listed=True),
             "tree_node": result(
                 {
                     "name": described(STRING, "The node's name."),
@@ -468,10 +472,24 @@ def _read_methods() -> dict[str, Method]:
                         array(STRING),
                         'Where expressions that must all hold, such as "bpm>=125".',
                     ),
+                    "any": described(
+                        array(STRING),
+                        'Where expressions of which at least one must hold, such as "artist=".',
+                    ),
+                    "search": described(
+                        STRING,
+                        "Words that must each be in the title, artist, album, remixer, label,"
+                        " comment or file name, ignoring case and accents.",
+                    ),
                     "under": under("Only tracks under this folder."),
                     "playlists": described(
                         array(STRING),
                         'Only tracks of these playlists or folders, by path such as "Sets/Friday".',
+                    ),
+                    "sources": described(
+                        array(STRING),
+                        "Only tracks linked to these sources, by name such as"
+                        ' "mixxx-1a2b3c4d5e6f" or by kind such as "mixxx".',
                     ),
                     "missing": described(
                         BOOLEAN, "Only tracks whose file is not on this computer."
@@ -480,7 +498,10 @@ def _read_methods() -> dict[str, Method]:
                         params(
                             {
                                 "field": described(
-                                    STRING, "A track field, as in where expressions.", minLength=1
+                                    STRING,
+                                    "A track field, as in where expressions, or position for"
+                                    " the order of the one playlist selected.",
+                                    minLength=1,
                                 ),
                                 "descending": described(
                                     BOOLEAN,
@@ -503,9 +524,14 @@ def _read_methods() -> dict[str, Method]:
                 {
                     "format": {"const": "tunedex-tracks"},
                     "version": {"const": 1},
-                    "tracks": array(ref("track")),
+                    "tracks": array(ref("listed_track")),
                     "total": described(
                         INTEGER, "How many tracks the filters select, before paging."
+                    ),
+                    "duration_us": described(
+                        INTEGER,
+                        "The summed length of the selected tracks before paging, in"
+                        " microseconds; tracks of unknown length count as 0.",
                     ),
                     "offset": described(INTEGER, "The page's offset, as asked."),
                 },

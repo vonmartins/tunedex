@@ -75,7 +75,7 @@ Start `tunedex rpc`, with `--home` before `rpc` to choose the [home](../referenc
 ```
 
 ```json
-{"jsonrpc": "2.0", "id": 1, "result": {"protocol": "1.0.0", "tunedex": "0.2.0", "home": "/home/me/.local/share/tunedex", "library_exists": true, "methods": ["rpc.hello", "rpc.schema", "library.status"], "notifications": ["$/progress", "$/cancel"]}}
+{"jsonrpc": "2.0", "id": 1, "result": {"protocol": "1.1.0", "tunedex": "0.2.0", "home": "/home/me/.local/share/tunedex", "library_exists": true, "methods": ["rpc.hello", "rpc.schema", "library.status"], "notifications": ["$/progress", "$/cancel"]}}
 ```
 
 A server that speaks another major version answers with an error. Within a major version, methods and result fields are only added: ignore the fields you do not know.

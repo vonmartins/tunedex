@@ -116,6 +116,7 @@ def test_a_home_without_a_library_reads_as_empty(client: Client, home: Path) -> 
         "version": 1,
         "tracks": [],
         "total": 0,
+        "duration_us": 0,
         "offset": 0,
     }
     assert client.error("library.track", {"track": "x"})["data"]["code"] == "not_found"
@@ -189,3 +190,48 @@ def test_tracks_say_their_timeline(home: Path, tmp_path: Path) -> None:
         server.close()
 
     assert [t["timeline"] for t in page["tracks"]] == ["file", "mixxx"]
+
+
+def test_search_gives_the_total_length(home: Path, tmp_path: Path) -> None:
+    minute = 60_000_000
+    make_library(
+        home,
+        [
+            Track(path_origin=str(tmp_path / "1.mp3"), artist="Rødhåd", duration_us=5 * minute),
+            Track(path_origin=str(tmp_path / "2.mp3"), artist="Rødhåd", duration_us=6 * minute),
+            Track(path_origin=str(tmp_path / "3.mp3"), artist="Other", duration_us=7 * minute),
+        ],
+    )
+    server = ThreadServer(home)
+    try:
+        server.client.hello()
+        page = server.client.call("library.tracks", {"search": "rodhad", "limit": 1})
+    finally:
+        server.close()
+
+    assert (len(page["tracks"]), page["total"], page["duration_us"]) == (1, 2, 11 * minute)
+    assert page["tracks"][0]["present"] is False
+
+
+def test_playlist_in_its_order_and_bad_new_parameters(home: Path, tmp_path: Path) -> None:
+    tracks = numbered(tmp_path, 3)
+    friday = Playlist(name="Friday", entries=(tracks[2].id, tracks[0].id, tracks[1].id))
+    make_library(home, tracks, (Folder(name="Sets", children=(friday,)),))
+    server = ThreadServer(home)
+    try:
+        server.client.hello()
+        page = server.client.call(
+            "library.tracks", {"playlists": ["Sets/Friday"], "sort": {"field": "position"}}
+        )
+        no_playlist = server.client.error("library.tracks", {"sort": {"field": "position"}})
+        unknown_source = server.client.error("library.tracks", {"sources": ["serato"]})
+        any_of = server.client.call("library.tracks", {"any": ["title=001", "title=002"]})
+    finally:
+        server.close()
+
+    assert [t["title"] for t in page["tracks"]] == ["002", "000", "001"]
+    assert no_playlist["data"]["code"] == "invalid_rule"
+    assert "position" in no_playlist["message"]
+    assert unknown_source["data"]["code"] == "invalid_rule"
+    assert "serato" in unknown_source["message"]
+    assert any_of["total"] == 2

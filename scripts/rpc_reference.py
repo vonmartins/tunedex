@@ -24,6 +24,7 @@ EXAMPLES: dict[str, dict[str, Any]] = {
     "library.playlists": {},
     "library.tracks": {
         "where": ["genre=Techno", "bpm>=125"],
+        "search": "rodhad",
         "sort": {"field": "bpm", "descending": True},
         "offset": 0,
         "limit": 100,
@@ -134,6 +135,7 @@ DOCUMENTS = {
     "cue": "tunedex-tracks",
     "beatgrid": "tunedex-tracks",
     "track": "tunedex-tracks",
+    "listed_track": "tunedex-tracks",
     "plan": "tunedex-plan",
 }
 
