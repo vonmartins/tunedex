@@ -75,7 +75,7 @@ Start `tunedex rpc`, with `--home` before `rpc` to choose the [home](../referenc
 ```
 
 ```json
-{"jsonrpc": "2.0", "id": 1, "result": {"protocol": "1.1.0", "tunedex": "0.2.0", "home": "/home/me/.local/share/tunedex", "library_exists": true, "methods": ["rpc.hello", "rpc.schema", "library.status"], "notifications": ["$/progress", "$/cancel"]}}
+{"jsonrpc": "2.0", "id": 1, "result": {"protocol": "1.2.0", "tunedex": "0.2.0", "home": "/home/me/.local/share/tunedex", "library_exists": true, "methods": ["rpc.hello", "rpc.schema", "library.status"], "notifications": ["$/progress", "$/cancel"]}}
 ```
 
 A server that speaks another major version answers with an error. Within a major version, methods and result fields are only added: ignore the fields you do not know.
@@ -111,6 +111,16 @@ When the user accepts, apply the plan by its id. `confirm` must be `true`:
 ```
 
 The result says what was done and names the snapshot taken before writing. A plan is forgotten once applied. The server keeps the last 16 plans it made; plans are lost when it stops. If the library or the target changed since the plan was made, applying fails with `stale_target` and writes nothing: make the plan again.
+
+### Undo
+
+Every apply names the snapshot it took first, and the plan names its `target`. To undo the apply, plan a restore of that snapshot, show it, and apply it like any plan:
+
+```json
+{"jsonrpc": "2.0", "id": 5, "method": "plan.restore", "params": {"target": "library", "snapshot": "000003-20261207T101500Z"}}
+```
+
+Its result is a `plan_id` and a [`tunedex-restore`](../reference/json.md#tunedex-restore) document without `result`: the files it puts back or removes and the renames it undoes. Applying it takes a `pre-restore` snapshot first and names it in the apply result, so a restore can be undone the same way. `library.snapshots` lists every snapshot, newest first. While a restore puts back the library itself, reads wait for it to end.
 
 ### Progress and cancelling
 

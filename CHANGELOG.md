@@ -37,7 +37,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`--sort position`). Its last line gives the total length.
 - `library.tracks` takes the same new filters and sort, returns the total length of the
   selection (`duration_us`), and each track says whether its file is on this computer
-  (`present`). The protocol is now version 1.1.0.
+  (`present`).
+- Undo for apps: `library.snapshots` lists the snapshots, and `plan.restore` plans
+  restoring one, applied with `plan.apply` like any plan. The restore takes a
+  `pre-restore` snapshot first, so it can be undone too. The protocol is now
+  version 1.2.0.
 
 ### Changed
 
