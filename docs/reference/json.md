@@ -252,7 +252,7 @@ See [Timing offsets](../guides/timing.md).
 
 ## `tunedex-tracks`
 
-**Version 1.** The tracks that match the filters, by artist and title.
+**Version 1.** The tracks that match the filters, by artist and title unless sorted otherwise.
 
 ```json
 {
@@ -275,7 +275,8 @@ See [Timing offsets](../guides/timing.md).
       "cues": [],
       "beatgrid": null,
       "timeline": "file",
-      "unmapped": {}
+      "unmapped": {},
+      "present": true
     }
   ]
 }
@@ -284,8 +285,9 @@ See [Timing offsets](../guides/timing.md).
 | Field | Type | Meaning |
 |---|---|---|
 | `tracks` | array of [tracks](#track) | The matching tracks. |
+| `tracks[].present` | boolean | Whether the track's file is on this computer. Only the listed tracks are checked. |
 
-The example is shortened: every [track](#track) field is always present.
+The example is shortened: every [track](#track) field is always present. Over `tunedex rpc`, `library.tracks` adds `total`, `duration_us` (the summed length of every selected track, before paging) and `offset`; see the [protocol reference](rpc.md#librarytracks).
 
 ### Track
 
