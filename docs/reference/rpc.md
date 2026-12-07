@@ -2,7 +2,7 @@
 
 The methods and notifications of
 [`tunedex rpc`](../guides/from-another-program.md#with-tunedex-rpc),
-protocol version **1.1.0**. This page is generated from the JSON Schemas
+protocol version **1.2.0**. This page is generated from the JSON Schemas
 that ship with tunedex; `rpc.schema` returns the same schemas. Every request may also
 fail with the protocol's own errors: parse error, invalid request, method not found,
 invalid params, handshake required and internal error (see
@@ -227,6 +227,28 @@ The cached cover image, or all null when the file has no picture or is missing.
 
 ```json
 {"jsonrpc": "2.0", "id": 1, "method": "track.artwork", "params": {"track": "5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"}}
+```
+
+### `library.snapshots`
+
+The snapshots, newest first within each target: the tunedex-snapshots document.
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `target` | string | no | Only this target's snapshots, such as library. |
+
+**Result**
+
+The [`tunedex-snapshots`](json.md#tunedex-snapshots) document.
+
+**Errors:** none beyond the protocol's.
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "library.snapshots", "params": {"target": "library"}}
 ```
 
 ### `plan.scan`
@@ -468,6 +490,38 @@ A `planned` (see [Shared types](#shared-types)).
 {"jsonrpc": "2.0", "id": 1, "method": "plan.rename", "params": {"pattern": "{artist} - {title}"}}
 ```
 
+### `plan.restore`
+
+Plan putting a target's files back as they were in a snapshot (tunedex snapshot restore). Applying it takes a pre-restore snapshot first, named in the apply result, so it can be undone the same way.
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `target` | string | yes | The snapshot's target, such as library. |
+| `snapshot` | string | yes | The snapshot's id, as library.snapshots or an apply result gives it. |
+
+**Result**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `plan_id` | string | yes | The id to give plan.apply. |
+| `restore` | object | yes | What the restore puts back, removes and renames back: the tunedex-restore document without result. |
+| `restore.format` | `"tunedex-restore"` | yes |  |
+| `restore.version` | `1` | yes |  |
+| `restore.target` | string | yes |  |
+| `restore.snapshot` | string | yes |  |
+| `restore.files` | array of object | yes |  |
+| `restore.renames` | array of object | yes |  |
+
+**Errors:** operation failed (`-32001`) with `snapshot_error` for an unknown target or snapshot.
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "plan.restore", "params": {"target": "library", "snapshot": "000003-20261207T101500Z"}}
+```
+
 ### `plan.apply`
 
 Apply a kept plan, once the user confirmed it.
@@ -483,7 +537,7 @@ Apply a kept plan, once the user confirmed it.
 
 A `apply_result` (see [Shared types](#shared-types)).
 
-**Errors:** operation failed (`-32001`) with `needs_confirmation`, `unknown_plan`, `stale_target` or `apply_failed`; cancelled (`-32800`).
+**Errors:** operation failed (`-32001`) with `needs_confirmation`, `unknown_plan`, `stale_target` or `apply_failed`; `snapshot_error` when a restore fails, after putting back the previous state; cancelled (`-32800`).
 
 **Example**
 

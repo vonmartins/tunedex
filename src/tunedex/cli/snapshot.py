@@ -8,14 +8,11 @@ import typer
 from tunedex.cli import _console, _options
 from tunedex.cli._flow import confirm, home_of, reported_errors, stdin_is_interactive
 from tunedex.model.unmapped import JSONValue
-from tunedex.snapshots import Snapshot
+from tunedex.snapshots import documents
 
 app = typer.Typer(
     rich_markup_mode="markdown", help="List and restore snapshots.", no_args_is_help=True
 )
-
-SNAPSHOTS_FORMAT = "tunedex-snapshots"
-RESTORE_FORMAT = "tunedex-restore"
 
 
 @app.command("list")
@@ -34,11 +31,7 @@ def list_snapshots(
         targets = [target] if target else store.targets()
         snapshots = [s for name in targets for s in store.list(name)]
     if as_json:
-        document: dict[str, JSONValue] = {
-            "format": SNAPSHOTS_FORMAT,
-            "version": 1,
-            "snapshots": [_snapshot_json(s) for s in snapshots],
-        }
+        document = documents.snapshots_document(snapshots)
         typer.echo(json.dumps(document, ensure_ascii=False, indent=2))
         return
     if not snapshots:
@@ -97,14 +90,18 @@ def restore(
         result: dict[str, JSONValue] | None = None
         if apply:
             if as_json and not (yes or stdin_is_interactive()):
-                typer.echo(json.dumps(_restore_json(snapshot), ensure_ascii=False, indent=2))
+                typer.echo(
+                    json.dumps(documents.restore_document(snapshot), ensure_ascii=False, indent=2)
+                )
             if confirm("Restore this snapshot?", yes=yes, as_json=as_json, refused="not restored"):
                 restored = store.restore(snapshot)
                 result = {"status": "restored", "pre_restore": restored.pre_restore.id}
             else:
                 result = {"status": "declined"}
     if as_json:
-        typer.echo(json.dumps(_restore_json(snapshot, result), ensure_ascii=False, indent=2))
+        typer.echo(
+            json.dumps(documents.restore_document(snapshot, result), ensure_ascii=False, indent=2)
+        )
     elif result is None:
         _console.echo(
             "Dry run: nothing was restored. Run again with --apply to restore it.", "notice"
@@ -117,33 +114,3 @@ def restore(
             " the restore.",
             "added",
         )
-
-
-def _restore_json(
-    snapshot: Snapshot, result: dict[str, JSONValue] | None = None
-) -> dict[str, JSONValue]:
-    document: dict[str, JSONValue] = {
-        "format": RESTORE_FORMAT,
-        "version": 1,
-        "target": snapshot.target,
-        "snapshot": snapshot.id,
-        "files": [
-            {"path": r.path, "action": "put_back" if r.present else "remove"}
-            for r in snapshot.files
-        ],
-        "renames": [{"from": r.new, "to": r.old} for r in reversed(snapshot.renames)],
-    }
-    if result is not None:
-        document["result"] = result
-    return document
-
-
-def _snapshot_json(snapshot: Snapshot) -> dict[str, JSONValue]:
-    return {
-        "target": snapshot.target,
-        "id": snapshot.id,
-        "created_at": snapshot.created_at.isoformat(),
-        "reason": snapshot.reason,
-        "tunedex_version": snapshot.tunedex_version,
-        "files": [r.path for r in snapshot.files],
-    }

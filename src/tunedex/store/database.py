@@ -51,17 +51,24 @@ def open_database(path: Path, migrations: Sequence[Migration] | None = None) -> 
     return connection
 
 
-def open_read_only(path: Path, *, busy_timeout_ms: int = 5000) -> sqlite3.Connection:
+def open_read_only(
+    path: Path, *, busy_timeout_ms: int = 5000, check_same_thread: bool = True
+) -> sqlite3.Connection:
     """Open the existing database at ``path`` for reading only, never writing to it.
 
     The database must be at the latest schema: open it once for writing to migrate it.
-    A reader waits up to ``busy_timeout_ms`` for a writer's commit to finish.
+    A reader waits up to ``busy_timeout_ms`` for a writer's commit to finish. Without
+    ``check_same_thread``, other threads may use the connection: the caller makes sure
+    only one does at a time.
     """
     latest = bundled_migrations()[-1].version
     _inspect(path, latest)
     try:
         connection = sqlite3.connect(
-            f"{path.resolve().as_uri()}?mode=ro", uri=True, isolation_level=None
+            f"{path.resolve().as_uri()}?mode=ro",
+            uri=True,
+            isolation_level=None,
+            check_same_thread=check_same_thread,
         )
     except sqlite3.Error as error:
         raise StoreError(f"cannot open {path}: {error}") from error

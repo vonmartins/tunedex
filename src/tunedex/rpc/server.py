@@ -214,9 +214,9 @@ class Server:
             self._send(response(request_id, self._schema(params)))
         elif method in methods.READS:
             checked = self._checked(method, params)
-            self._send(
-                response(request_id, self._guarded(methods.READS[method], self._reader, checked))
-            )
+            with self._reader.locked():
+                answer = self._guarded(methods.READS[method], self._reader, checked)
+            self._send(response(request_id, answer))
         elif method in methods.WORK:
             self._jobs.put(_Job(request_id, method, self._checked(method, params)))
         else:
@@ -301,6 +301,7 @@ class Server:
             ),
             steps=lambda done, total: progress.report("tracks", done, total),
             written=lambda done, total: progress.report("files_written", done, total),
+            reads_paused=self._reader.paused,
         )
         try:
             if self._before_work is not None:

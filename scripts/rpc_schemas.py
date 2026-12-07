@@ -267,6 +267,19 @@ def _plan() -> Schema:
     )
 
 
+def _restore() -> Schema:
+    return result(
+        {
+            "format": {"const": "tunedex-restore"},
+            "version": {"const": 1},
+            "target": STRING,
+            "snapshot": STRING,
+            "files": array(result({"path": STRING, "action": enum("put_back", "remove")})),
+            "renames": array(result({"from": STRING, "to": STRING})),
+        }
+    )
+
+
 def defs() -> Schema:
     return {
         "$schema": DRAFT,
@@ -464,6 +477,34 @@ def _read_methods() -> dict[str, Method]:
                 }
             ),
             "The playlist tree, depth first: the tunedex-playlists document.",
+        ),
+        "library.snapshots": (
+            params(
+                {
+                    "target": described(
+                        STRING, "Only this target's snapshots, such as library.", minLength=1
+                    )
+                }
+            ),
+            result(
+                {
+                    "format": {"const": "tunedex-snapshots"},
+                    "version": {"const": 1},
+                    "snapshots": array(
+                        result(
+                            {
+                                "target": STRING,
+                                "id": STRING,
+                                "created_at": STRING,
+                                "reason": nullable(STRING),
+                                "tunedex_version": STRING,
+                                "files": array(STRING),
+                            }
+                        )
+                    ),
+                }
+            ),
+            "The snapshots, newest first within each target: the tunedex-snapshots document.",
         ),
         "library.tracks": (
             params(
@@ -727,6 +768,32 @@ def _plan_methods() -> dict[str, Method]:
         ),
     }
     methods = {name: (schema, ref("planned"), title) for name, (schema, title) in planned.items()}
+    methods["plan.restore"] = (
+        params(
+            {
+                "target": described(STRING, "The snapshot's target, such as library.", minLength=1),
+                "snapshot": described(
+                    STRING,
+                    "The snapshot's id, as library.snapshots or an apply result gives it.",
+                    minLength=1,
+                ),
+            },
+            ("target", "snapshot"),
+        ),
+        result(
+            {
+                "plan_id": described(STRING, "The id to give plan.apply."),
+                "restore": described(
+                    _restore(),
+                    "What the restore puts back, removes and renames back: the"
+                    " tunedex-restore document without result.",
+                ),
+            }
+        ),
+        "Plan putting a target's files back as they were in a snapshot (tunedex snapshot"
+        " restore). Applying it takes a pre-restore snapshot first, named in the apply"
+        " result, so it can be undone the same way.",
+    )
     methods["plan.apply"] = (
         params(
             {

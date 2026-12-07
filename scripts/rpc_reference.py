@@ -31,6 +31,7 @@ EXAMPLES: dict[str, dict[str, Any]] = {
     },
     "library.track": {"track": "/home/me/Music/techno/a.flac"},
     "track.artwork": {"track": "5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"},
+    "library.snapshots": {"target": "library"},
     "plan.scan": {"folder": "/home/me/Music"},
     "plan.import": {"source": "rekordbox", "location": "/home/me/rekordbox.xml"},
     "plan.fix": {"only": ["remove_urls"]},
@@ -41,6 +42,7 @@ EXAMPLES: dict[str, dict[str, Any]] = {
     "plan.export": {"target": "mixxx", "modified_only": True},
     "plan.write_tags": {"under": "/home/me/Music/new"},
     "plan.rename": {"pattern": "{artist} - {title}"},
+    "plan.restore": {"target": "library", "snapshot": "000003-20261207T101500Z"},
     "plan.apply": {"plan_id": "9f3b2c1d0e4a5b6c", "confirm": True},
     "$/progress": {"id": 7, "stage": "files", "done": 250, "folder": "/home/me/Music"},
     "$/cancel": {"id": 7},
@@ -60,9 +62,14 @@ ERRORS: dict[str, str] = {
     "library.tracks": READ_ERRORS,
     "library.track": "operation failed (`-32001`) with `not_found`",
     "track.artwork": "operation failed (`-32001`) with `not_found` for an unknown track",
+    "library.snapshots": "none beyond the protocol's",
+    "plan.restore": (
+        "operation failed (`-32001`) with `snapshot_error` for an unknown target or snapshot"
+    ),
     "plan.apply": (
         "operation failed (`-32001`) with `needs_confirmation`, `unknown_plan`,"
-        " `stale_target` or `apply_failed`; cancelled (`-32800`)"
+        " `stale_target` or `apply_failed`; `snapshot_error` when a restore fails, after"
+        " putting back the previous state; cancelled (`-32800`)"
     ),
 }
 
