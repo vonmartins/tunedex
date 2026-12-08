@@ -2,6 +2,7 @@
 
 import contextlib
 import decimal
+import threading
 from collections.abc import Callable, Generator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,9 +28,11 @@ from tunedex.planning.engine import WriteProgress
 from tunedex.planning.render import apply_result_json
 from tunedex.query import documents
 from tunedex.renaming import DEFAULT_PATTERN, Pattern, PatternError, parse_pattern
-from tunedex.rpc.plans import PlanRegistry
+from tunedex.rpc.plans import PlanRegistry, RestorePlan
 from tunedex.rpc.protocol import failure
 from tunedex.rules import ruleset as rulesets
+from tunedex.snapshots import Snapshot
+from tunedex.snapshots import documents as snapshot_documents
 from tunedex.sources.beets import BeetsSource
 from tunedex.sources.beets.location import beets_library, default_music_dir
 from tunedex.store import NotFoundError, Store, StoreError
@@ -66,12 +69,14 @@ def _optional_folder(params: Params, name: str) -> Path | None:
 class Reader:
     """The read lane: a read-only view of the library, reopened when the file changes.
 
-    Used from the main thread only.
+    Reads run on the main thread inside ``locked``. The worker uses ``paused`` to close
+    the connection while it replaces the library file, which reads then wait for.
     """
 
     def __init__(self, home: Home) -> None:
         self.home = home
         self.artwork = ArtworkCache(home.artwork_folder)
+        self._lock = threading.Lock()
         self._store: Store | None = None
         self._identity: tuple[int, int] | None = None
         self._library: tuple[int, Library] | None = None
@@ -89,7 +94,7 @@ class Reader:
             opened = Store.open(":memory:")
         else:
             try:
-                opened = Store.open_read_only(self.home.database)
+                opened = Store.open_read_only(self.home.database, check_same_thread=False)
             except StoreError:
                 if self._store is None:
                     self._store = Store.open(":memory:")
@@ -107,10 +112,29 @@ class Reader:
             self._library = (revision, store.load_library())
         return self._library[1]
 
+    @contextlib.contextmanager
+    def locked(self) -> Generator[None]:
+        """Hold off ``paused`` while a read runs."""
+        with self._lock:
+            yield
+
+    @contextlib.contextmanager
+    def paused(self) -> Generator[None]:
+        """No connection to the library file until the block ends; reads wait meanwhile.
+
+        Called from the worker thread. An in-memory store, for a home without a library
+        file, stays: the next read replaces it once the file exists.
+        """
+        with self._lock:
+            if self._identity is not None:
+                self.close_store()
+            yield
+
     def close_store(self) -> None:
         if self._store is not None:
             self._store.close()
             self._store = None
+            self._identity = None
 
     def close(self) -> None:
         self.close_store()
@@ -177,6 +201,13 @@ def library_track(reader: Reader, params: Params) -> JSONValue:
     return documents.track_document(query.track_view(store, str(track.id)))
 
 
+def library_snapshots(reader: Reader, params: Params) -> JSONValue:
+    store = reader.home.snapshots
+    target: str | None = params.get("target")
+    targets = [target] if target else store.targets()
+    return snapshot_documents.snapshots_document(s for name in targets for s in store.list(name))
+
+
 def track_artwork(reader: Reader, params: Params) -> JSONValue:
     track = _track(reader.store(), params["track"])
     cover = reader.artwork.cover(track.path_origin)
@@ -207,6 +238,7 @@ class Work:
     folder_progress: FolderProgress
     steps: Steps
     written: WriteProgress
+    reads_paused: Callable[[], contextlib.AbstractContextManager[None]]
 
     @contextlib.contextmanager
     def engine(self) -> Generator[Engine]:
@@ -215,6 +247,10 @@ class Work:
 
     def keep(self, plan: Plan) -> JSONValue:
         return {"plan_id": self.plans.add(plan), "plan": to_json(plan)}
+
+    def keep_restore(self, snapshot: Snapshot) -> JSONValue:
+        plan_id = self.plans.add(RestorePlan(snapshot.target, snapshot.id))
+        return {"plan_id": plan_id, "restore": snapshot_documents.restore_document(snapshot)}
 
 
 def plan_scan(work: Work, params: Params) -> JSONValue:
@@ -388,6 +424,10 @@ def _pattern(home: Home, pattern: str | None) -> Pattern:
     return configured or parse_pattern(DEFAULT_PATTERN)
 
 
+def plan_restore(work: Work, params: Params) -> JSONValue:
+    return work.keep_restore(work.home.snapshots.get(params["target"], params["snapshot"]))
+
+
 def plan_apply(work: Work, params: Params) -> JSONValue:
     plan_id: str = params["plan_id"]
     if params.get("confirm") is not True:
@@ -395,8 +435,28 @@ def plan_apply(work: Work, params: Params) -> JSONValue:
     plan = work.plans.pop(plan_id)
     if plan is None:
         raise failure("unknown_plan", f"no plan has the id {plan_id}: plan again")
+    if isinstance(plan, RestorePlan):
+        return _restore(work, plan)
     with work.engine() as engine:
         result: ApplyResult = work.home.apply(engine, plan, progress=work.written)
+    return apply_result_json(result)
+
+
+def _restore(work: Work, plan: RestorePlan) -> JSONValue:
+    """Restore the planned snapshot, as ``tunedex snapshot restore --apply`` does."""
+    snapshots = work.home.snapshots
+    snapshot = snapshots.get(plan.target, plan.snapshot)  # it may have been pruned since
+    database = normalize_path(str(work.home.database))
+    holds_library = any(normalize_path(r.path) == database for r in snapshot.files)
+    pause = work.reads_paused() if holds_library else contextlib.nullcontext()
+    with pause:
+        restored = snapshots.restore(snapshot)
+    result = ApplyResult(
+        status="applied",
+        snapshot=restored.pre_restore.id,
+        files_written=len(snapshot.files),
+        files_renamed=len(snapshot.renames),
+    )
     return apply_result_json(result)
 
 
@@ -407,6 +467,7 @@ READS: dict[str, Callable[[Reader, Params], JSONValue]] = {
     "library.tracks": library_tracks,
     "library.track": library_track,
     "track.artwork": track_artwork,
+    "library.snapshots": library_snapshots,
 }
 WORK: dict[str, Callable[[Work, Params], JSONValue]] = {
     "plan.scan": plan_scan,
@@ -419,5 +480,6 @@ WORK: dict[str, Callable[[Work, Params], JSONValue]] = {
     "plan.export": plan_export,
     "plan.write_tags": plan_write_tags,
     "plan.rename": plan_rename,
+    "plan.restore": plan_restore,
     "plan.apply": plan_apply,
 }

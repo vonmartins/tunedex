@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.restore.params.json",
+  "title": "Plan putting a target's files back as they were in a snapshot (tunedex snapshot restore). Applying it takes a pre-restore snapshot first, named in the apply result, so it can be undone the same way.",
+  "type": "object",
+  "properties": {
+    "target": {
+      "type": "string",
+      "description": "The snapshot's target, such as library.",
+      "minLength": 1
+    },
+    "snapshot": {
+      "type": "string",
+      "description": "The snapshot's id, as library.snapshots or an apply result gives it.",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "target",
+    "snapshot"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/library.snapshots.params.json",
+  "title": "The snapshots, newest first within each target: the tunedex-snapshots document.",
+  "type": "object",
+  "properties": {
+    "target": {
+      "type": "string",
+      "description": "Only this target's snapshots, such as library.",
+      "minLength": 1
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

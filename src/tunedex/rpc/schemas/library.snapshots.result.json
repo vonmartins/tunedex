@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/library.snapshots.result.json",
+  "title": "The snapshots, newest first within each target: the tunedex-snapshots document.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "tunedex-snapshots"
+    },
+    "version": {
+      "const": 1
+    },
+    "snapshots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tunedex_version": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "created_at",
+          "files",
+          "id",
+          "reason",
+          "target",
+          "tunedex_version"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "format",
+    "snapshots",
+    "version"
+  ],
+  "additionalProperties": false
+}

@@ -97,12 +97,12 @@ class Store:
         return cls(open_database(Path(path), migrations))
 
     @classmethod
-    def open_read_only(cls, path: str | Path) -> Self:
+    def open_read_only(cls, path: str | Path, *, check_same_thread: bool = True) -> Self:
         """Open the existing database at ``path`` for reading (see ``open_read_only``).
 
         Any method that writes fails on this store.
         """
-        return cls(open_read_only(Path(path)))
+        return cls(open_read_only(Path(path), check_same_thread=check_same_thread))
 
     def close(self) -> None:
         self._db.close()

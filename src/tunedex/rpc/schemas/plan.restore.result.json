@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.restore.result.json",
+  "title": "Plan putting a target's files back as they were in a snapshot (tunedex snapshot restore). Applying it takes a pre-restore snapshot first, named in the apply result, so it can be undone the same way.",
+  "type": "object",
+  "properties": {
+    "plan_id": {
+      "type": "string",
+      "description": "The id to give plan.apply."
+    },
+    "restore": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "tunedex-restore"
+        },
+        "version": {
+          "const": 1
+        },
+        "target": {
+          "type": "string"
+        },
+        "snapshot": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "action": {
+                "enum": [
+                  "put_back",
+                  "remove"
+                ]
+              }
+            },
+            "required": [
+              "action",
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "renames": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "files",
+        "format",
+        "renames",
+        "snapshot",
+        "target",
+        "version"
+      ],
+      "additionalProperties": false,
+      "description": "What the restore puts back, removes and renames back: the tunedex-restore document without result."
+    }
+  },
+  "required": [
+    "plan_id",
+    "restore"
+  ],
+  "additionalProperties": false
+}
