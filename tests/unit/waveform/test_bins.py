@@ -118,3 +118,17 @@ def test_duration_is_the_decoded_length() -> None:
 
 def test_no_samples_is_no_waveform() -> None:
     assert analyze(RATE, []) is None
+
+
+def test_a_damaged_frame_does_not_flatten_the_track() -> None:
+    # A corrupt MP3 frame can decode to values far beyond full scale.
+    t = np.arange(20 * RATE) / RATE
+    signal = _faded(0.5 * np.sin(2 * np.pi * 60 * t))
+    signal[10 * RATE : 10 * RATE + 1152] = np.random.default_rng(3).uniform(-2e4, 2e4, 1152)
+
+    bins = _bins(_analyzed(signal).detail)
+
+    assert bins[:, 0].min() == 0
+    assert bins[:, 1].max() == 255
+    steady = np.r_[30:1450, 1560:2970]
+    assert (bins[steady, 2] > 200).all()

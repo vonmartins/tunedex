@@ -26,6 +26,9 @@ TRANSFORM_SIZE = 1 << 17
 """Samples per transform: a segment and its margins, padded to a size fast to transform."""
 MARGIN = 4096
 """Samples transformed on each side of a segment and then dropped."""
+LOUD_PERCENTILE = 99.5
+"""Each band is scaled so this share of its bins stays below full height; the rest
+clip, so a few loud bursts do not flatten the whole track."""
 FLOOR_RMS = 10 ** (-60 / 20)
 """A band never quieter than -60 dBFS is not scaled up to full height."""
 
@@ -84,7 +87,8 @@ class _Analyzer:
         return index * self.rate // DETAIL_BINS_PER_SECOND
 
     def feed(self, block: Samples) -> None:
-        self._pending.append(block)
+        # A damaged frame can decode far outside the full scale; players clip it.
+        self._pending.append(np.clip(block, -1.0, 1.0))
         self._total += len(block)
         if self._edge(self._next_bin + self._segment_bins) + MARGIN > self._total:
             return
@@ -176,10 +180,11 @@ def _bands(window: Floats, gains: Floats) -> Floats:
 def _encode(mins: Samples, maxs: Samples, energy: Floats, counts: Ints) -> bytes:
     """Five bytes per bin: the range mapped to 0-255, then each band's RMS scaled."""
     rms = np.sqrt(energy / counts)
-    loudest = np.maximum(rms.max(axis=1, keepdims=True), FLOOR_RMS)
+    loud = np.percentile(rms, LOUD_PERCENTILE, axis=1, keepdims=True)
+    loud = np.maximum(loud, FLOOR_RMS)
     columns = [
         np.rint((np.clip(mins, -1.0, 1.0) + 1.0) * 127.5),
         np.rint((np.clip(maxs, -1.0, 1.0) + 1.0) * 127.5),
-        *np.rint(rms / loudest * 255.0),
+        *np.rint(np.minimum(rms / loud, 1.0) * 255.0),
     ]
     return np.stack(columns, axis=1).astype(np.uint8).tobytes()

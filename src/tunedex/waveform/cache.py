@@ -20,7 +20,7 @@ from tunedex.waveform import BIN_BYTES, DETAIL_BINS_PER_SECOND, KINDS
 from tunedex.waveform.bins import Waveforms, analyze
 from tunedex.waveform.decode import DecodeError, decoding
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 """Changes when the bins are computed differently, so older entries are not used."""
 
 
