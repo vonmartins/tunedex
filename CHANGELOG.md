@@ -40,8 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`present`).
 - Undo for apps: `library.snapshots` lists the snapshots, and `plan.restore` plans
   restoring one, applied with `plan.apply` like any plan. The restore takes a
-  `pre-restore` snapshot first, so it can be undone too. The protocol is now
-  version 1.2.0.
+  `pre-restore` snapshot first, so it can be undone too.
+- `library.dupes` gives apps the duplicate groups, and `library.locations` where imports
+  and exports read and write by default for Mixxx, Rekordbox, beets and M3U. The
+  protocol is now version 1.3.0.
 
 ### Changed
 
