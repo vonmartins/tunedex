@@ -7,6 +7,7 @@ import pytest
 
 from tunedex.model.cue import Cue, CueKind
 from tunedex.model.library import Library
+from tunedex.model.paths import normalize_path
 from tunedex.model.playlist import Folder, MatchMode, Playlist, Rule, Smartlist
 from tunedex.model.track import Track
 from tunedex.planning import UnknownPlaylistError
@@ -296,7 +297,7 @@ def test_any_of(store: Store, tmp_path: Path) -> None:
     assert len(select(store, any_of=blanks)) == 3
     assert "Both" not in _titles(select(store, any_of=blanks))
     techno = select(store, where=[parse_where("genre=Techno")], any_of=blanks)
-    assert [t.path for t in techno] == [str(tmp_path / "4.mp3")]
+    assert [t.path for t in techno] == [normalize_path(str(tmp_path / "4.mp3"))]
 
 
 def test_bad_any_of_expression_is_named() -> None:
