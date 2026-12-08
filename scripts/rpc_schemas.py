@@ -506,6 +506,71 @@ def _read_methods() -> dict[str, Method]:
             ),
             "The snapshots, newest first within each target: the tunedex-snapshots document.",
         ),
+        "library.dupes": (
+            params({"under": under("Only the groups with a track under this folder.")}),
+            result(
+                {
+                    "format": {"const": "tunedex-dupes"},
+                    "version": {"const": 1},
+                    "groups": array(
+                        result(
+                            {
+                                "name": described(STRING, "Artist and title of the song."),
+                                "reason": described(STRING, "Why they are the same song."),
+                                "tracks": array(
+                                    result(
+                                        {
+                                            "track_id": STRING,
+                                            "path": STRING,
+                                            "format": nullable(STRING),
+                                            "bitrate": nullable(INTEGER),
+                                            "duration_us": nullable(INTEGER),
+                                            "cues": described(INTEGER, "How many cues."),
+                                            "playlists": described(
+                                                INTEGER, "How many playlists hold it."
+                                            ),
+                                            "present": BOOLEAN,
+                                            "suggested": described(
+                                                BOOLEAN, "The track to keep: the first one."
+                                            ),
+                                        }
+                                    )
+                                ),
+                            }
+                        )
+                    ),
+                }
+            ),
+            "The duplicate groups, the suggested track first: the tunedex-dupes document.",
+        ),
+        "library.locations": (
+            params({}),
+            result(
+                {
+                    "locations": array(
+                        result(
+                            {
+                                "name": enum("mixxx", "rekordbox", "beets", "m3u"),
+                                "import": described(
+                                    nullable(STRING),
+                                    "What plan.import reads without a location; null when"
+                                    " one must be given.",
+                                ),
+                                "export": described(
+                                    nullable(STRING),
+                                    "What plan.export writes without a location; null when"
+                                    " one must be given.",
+                                ),
+                                "found": described(
+                                    BOOLEAN, "Whether a library of the app is at import."
+                                ),
+                            }
+                        )
+                    )
+                }
+            ),
+            "Where plans read and write for each app when no location is given.",
+        ),
         "library.tracks": (
             params(
                 {

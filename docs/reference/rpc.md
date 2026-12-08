@@ -2,7 +2,7 @@
 
 The methods and notifications of
 [`tunedex rpc`](../guides/from-another-program.md#with-tunedex-rpc),
-protocol version **1.2.0**. This page is generated from the JSON Schemas
+protocol version **1.3.0**. This page is generated from the JSON Schemas
 that ship with tunedex; `rpc.schema` returns the same schemas. Every request may also
 fail with the protocol's own errors: parse error, invalid request, method not found,
 invalid params, handshake required and internal error (see
@@ -249,6 +249,50 @@ The [`tunedex-snapshots`](json.md#tunedex-snapshots) document.
 
 ```json
 {"jsonrpc": "2.0", "id": 1, "method": "library.snapshots", "params": {"target": "library"}}
+```
+
+### `library.dupes`
+
+The duplicate groups, the suggested track first: the tunedex-dupes document.
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `under` | string | no | Only the groups with a track under this folder. |
+
+**Result**
+
+The [`tunedex-dupes`](json.md#tunedex-dupes) document.
+
+**Errors:** none beyond the protocol's.
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "library.dupes", "params": {"under": "/home/me/Music/new"}}
+```
+
+### `library.locations`
+
+Where plans read and write for each app when no location is given.
+
+**Parameters**
+
+None.
+
+**Result**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `locations` | array of object | yes |  |
+
+**Errors:** none beyond the protocol's.
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "library.locations", "params": {}}
 ```
 
 ### `plan.scan`

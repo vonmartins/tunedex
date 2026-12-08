@@ -58,7 +58,7 @@ def test_input_closed_ends_the_server_with_code_0(served: ThreadServer) -> None:
 def test_matching_version(served: ThreadServer, home: Path) -> None:
     hello = served.client.call("rpc.hello", {"protocol": "1"})
 
-    assert hello["protocol"] == PROTOCOL_VERSION == "1.2.0"
+    assert hello["protocol"] == PROTOCOL_VERSION == "1.3.0"
     assert hello["tunedex"]
     assert hello["home"] == str(home)
     assert hello["library_exists"] is False

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/library.locations.params.json",
+  "title": "Where plans read and write for each app when no location is given.",
+  "type": "object",
+  "properties": {},
+  "required": [],
+  "additionalProperties": false
+}

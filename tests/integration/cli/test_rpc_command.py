@@ -16,7 +16,7 @@ def test_started_by_an_app(tmp_path: Path) -> None:
     process.stdin.close()
 
     assert process.wait(30) == 0
-    assert hello["protocol"] == "1.2.0"
+    assert hello["protocol"] == "1.3.0"
     assert client.next_message() is None
 
 

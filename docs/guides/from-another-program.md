@@ -75,7 +75,7 @@ Start `tunedex rpc`, with `--home` before `rpc` to choose the [home](../referenc
 ```
 
 ```json
-{"jsonrpc": "2.0", "id": 1, "result": {"protocol": "1.2.0", "tunedex": "0.2.0", "home": "/home/me/.local/share/tunedex", "library_exists": true, "methods": ["rpc.hello", "rpc.schema", "library.status"], "notifications": ["$/progress", "$/cancel"]}}
+{"jsonrpc": "2.0", "id": 1, "result": {"protocol": "1.3.0", "tunedex": "0.2.0", "home": "/home/me/.local/share/tunedex", "library_exists": true, "methods": ["rpc.hello", "rpc.schema", "library.status"], "notifications": ["$/progress", "$/cancel"]}}
 ```
 
 A server that speaks another major version answers with an error. Within a major version, methods and result fields are only added: ignore the fields you do not know.
@@ -88,7 +88,7 @@ A server that speaks another major version answers with an error. Within a major
 {"jsonrpc": "2.0", "id": 2, "method": "library.tracks", "params": {"where": ["bpm>=125"], "sort": {"field": "bpm", "descending": true}, "offset": 0, "limit": 200}}
 ```
 
-The result has the page's tracks and `total`, the number of tracks the filters select. A page holds 500 tracks by default and at most 5000. `library.playlists` gives the playlist tree and `library.track` one track with its playlists.
+The result has the page's tracks and `total`, the number of tracks the filters select. A page holds 500 tracks by default and at most 5000. `library.playlists` gives the playlist tree and `library.track` one track with its playlists. `library.dupes` gives the duplicate groups as `tunedex dupes --json` does, and `library.locations` says where imports and exports read and write when a plan names no location, so a wizard can show it before the user starts.
 
 To know when to read again, poll `library.revision`: the number grows with every change to the library, also changes made by the command line.
 

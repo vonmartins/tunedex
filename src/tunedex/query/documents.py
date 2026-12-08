@@ -10,12 +10,14 @@ from typing import cast
 from tunedex.model.encoding import to_json
 from tunedex.model.track import Track
 from tunedex.model.unmapped import JSONValue
+from tunedex.planning.deduplicating import Group
 from tunedex.query.browse import Status, TrackView, TreeNode, present
 
 STATUS_FORMAT = "tunedex-status"
 TRACKS_FORMAT = "tunedex-tracks"
 TRACK_FORMAT = "tunedex-track"
 PLAYLISTS_FORMAT = "tunedex-playlists"
+DUPES_FORMAT = "tunedex-dupes"
 
 
 def status_document(home: Path, library_exists: bool, summary: Status) -> dict[str, JSONValue]:
@@ -69,3 +71,31 @@ def track_document(view: TrackView) -> dict[str, JSONValue]:
 
 def playlists_document(tree: Sequence[TreeNode]) -> dict[str, JSONValue]:
     return {"format": PLAYLISTS_FORMAT, "version": 1, "nodes": [to_json(node) for node in tree]}
+
+
+def dupes_document(groups: Sequence[Group]) -> dict[str, JSONValue]:
+    return {
+        "format": DUPES_FORMAT,
+        "version": 1,
+        "groups": [
+            {
+                "name": group.name,
+                "reason": group.reason,
+                "tracks": [
+                    {
+                        "track_id": str(c.track.id),
+                        "path": c.track.path,
+                        "format": c.track.file_format,
+                        "bitrate": c.track.bitrate,
+                        "duration_us": c.track.duration_us,
+                        "cues": len(c.track.cues),
+                        "playlists": c.playlists,
+                        "present": c.present,
+                        "suggested": i == 0,
+                    }
+                    for i, c in enumerate(group.copies)
+                ],
+            }
+            for group in groups
+        ],
+    }
