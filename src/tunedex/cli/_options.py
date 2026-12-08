@@ -34,6 +34,34 @@ Where = Annotated[
         show_default=False,
     ),
 ]
+AnyOf = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--any",
+        help="Only tracks where at least one of these holds, such as --any artist= --any"
+        " title=. Same syntax as --where; repeatable.",
+        show_default=False,
+    ),
+]
+Search = Annotated[
+    str | None,
+    typer.Option(
+        "--search",
+        "-s",
+        help="Only tracks with every word in the title, artist, album, remixer, label,"
+        " comment or file name, ignoring case and accents.",
+        show_default=False,
+    ),
+]
+Sources = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--source",
+        help="Only tracks from this source, by name as status lists it or by kind such as"
+        " mixxx; repeatable.",
+        show_default=False,
+    ),
+]
 Missing = Annotated[
     bool, typer.Option("--missing", help="Only tracks whose file is not on this computer.")
 ]

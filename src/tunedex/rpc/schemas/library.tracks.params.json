@@ -11,6 +11,17 @@
       },
       "description": "Where expressions that must all hold, such as \"bpm>=125\"."
     },
+    "any": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Where expressions of which at least one must hold, such as \"artist=\"."
+    },
+    "search": {
+      "type": "string",
+      "description": "Words that must each be in the title, artist, album, remixer, label, comment or file name, ignoring case and accents."
+    },
     "under": {
       "type": "string",
       "description": "Only tracks under this folder."
@@ -22,6 +33,13 @@
       },
       "description": "Only tracks of these playlists or folders, by path such as \"Sets/Friday\"."
     },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Only tracks linked to these sources, by name such as \"mixxx-1a2b3c4d5e6f\" or by kind such as \"mixxx\"."
+    },
     "missing": {
       "type": "boolean",
       "description": "Only tracks whose file is not on this computer."
@@ -31,7 +49,7 @@
       "properties": {
         "field": {
           "type": "string",
-          "description": "A track field, as in where expressions.",
+          "description": "A track field, as in where expressions, or position for the order of the one playlist selected.",
           "minLength": 1
         },
         "descending": {

@@ -59,6 +59,8 @@ List the library's tracks, one per line, by artist and title.
 
 Example: tunedex list --where "genre=Techno" --where "bpm>130"
 
+Example: tunedex list --playlist Sets/Friday --sort position
+
 **Usage**:
 
 ```console
@@ -68,9 +70,14 @@ $ tunedex list [OPTIONS]
 **Options**:
 
 * `-w, --where <str>`: Only tracks where FIELD OP VALUE holds, such as bpm>=170 or title~remix. Operators: = != ~ !~ > >= < <=. Repeatable; all must hold.
+* `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
+* `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
 * `--under <path>`: Only the tracks under this folder.
 * `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak; repeatable.
+* `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
 * `--missing`: Only tracks whose file is not on this computer.
+* `--sort <str>`: Order by this field, as in --where, or by position in the one --playlist.
+* `--descending`: With --sort: largest or last first.
 * `--json`: Print only a JSON document on stdout.
 * `--help`: Show this message and exit.
 

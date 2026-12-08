@@ -30,6 +30,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tunedex shift MS` moves the cues, loops and grid of the chosen tracks by a fixed
   number of milliseconds, with the filters of `tunedex list`. Apps can do the same
   with `plan.shift`.
+- `tunedex list` searches (`--search`): every word must be in the title, artist, album,
+  remixer, label, comment or file name, ignoring case and accents. It also takes
+  conditions of which one must hold (`--any`), sources by name or kind (`--source mixxx`),
+  and a sort (`--sort FIELD`, `--descending`), including a playlist's own order
+  (`--sort position`). Its last line gives the total length.
+- `library.tracks` takes the same new filters and sort, returns the total length of the
+  selection (`duration_us`), and each track says whether its file is on this computer
+  (`present`). The protocol is now version 1.1.0.
 
 ### Changed
 

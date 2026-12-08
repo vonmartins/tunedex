@@ -1,16 +1,19 @@
 import datetime
 import uuid
 from pathlib import Path
+from typing import cast
 
 import pytest
 
 from tunedex.model.cue import Cue, CueKind
 from tunedex.model.library import Library
+from tunedex.model.paths import normalize_path
 from tunedex.model.playlist import Folder, MatchMode, Playlist, Rule, Smartlist
 from tunedex.model.track import Track
 from tunedex.planning import UnknownPlaylistError
 from tunedex.query import (
     Sort,
+    documents,
     parse_where,
     playlist_tree,
     select,
@@ -268,3 +271,111 @@ def test_selecting_from_a_loaded_library_is_the_same(
 
     assert [t.id for t in loaded] == [t.id for t in read]
     assert read
+
+
+# Any of, search, sources, playlist position and totals
+
+
+def _titles(tracks: list[Track]) -> list[str | None]:
+    return [t.title for t in tracks]
+
+
+def test_any_of(store: Store, tmp_path: Path) -> None:
+    store.replace_library(
+        Library.build(
+            [
+                Track(path_origin=str(tmp_path / "1.mp3"), artist="A", title="Both"),
+                Track(path_origin=str(tmp_path / "2.mp3"), title="No artist"),
+                Track(path_origin=str(tmp_path / "3.mp3"), artist="C"),
+                Track(path_origin=str(tmp_path / "4.mp3"), genre="Techno"),
+            ],
+            (),
+        )
+    )
+    blanks = [parse_where("artist="), parse_where("title=")]
+
+    assert len(select(store, any_of=blanks)) == 3
+    assert "Both" not in _titles(select(store, any_of=blanks))
+    techno = select(store, where=[parse_where("genre=Techno")], any_of=blanks)
+    assert [t.path for t in techno] == [normalize_path(str(tmp_path / "4.mp3"))]
+
+
+def test_bad_any_of_expression_is_named() -> None:
+    with pytest.raises(RuleError, match="bpm>fast"):
+        parse_where("bpm>fast")
+
+
+def test_search_combines_with_other_filters(library: Store) -> None:
+    assert _titles(select(library, search="alpha")) == ["Fall", "Glow"]
+    assert _titles(select(library, search="ALPHA glow")) == ["Glow"]
+    assert _titles(select(library, search="alpha", where=[parse_where("genre=Techno")])) == ["Fall"]
+    assert _titles(select(library, search="  ")) == ["Fall", "Glow", "Rise"]
+
+
+def test_sources_by_name_and_kind(library: Store, tracks: dict[str, Track]) -> None:
+    a, b, c = tracks["a"], tracks["b"], tracks["c"]
+    library.apply_operations(
+        [
+            RegisterSource("mixxx-111111111111", NOW),
+            RegisterSource("mixxx-222222222222", NOW),
+            RegisterSource("beets-333333333333", NOW),
+            RecordSourceValues(a.id, "mixxx-111111111111", {}),
+            RecordSourceValues(b.id, "mixxx-222222222222", {}),
+            RecordSourceValues(c.id, "beets-333333333333", {}),
+        ]
+    )
+
+    assert _titles(select(library, sources=["mixxx"])) == ["Fall", "Rise"]
+    assert _titles(select(library, sources=["mixxx-222222222222"])) == ["Fall"]
+    assert _titles(select(library, sources=["mixxx-111111111111", "beets"])) == ["Glow", "Rise"]
+    for unknown in ("serato", "mixxx-2222"):
+        with pytest.raises(RuleError, match=unknown):
+            select(library, sources=[unknown])
+
+
+def test_playlist_position_order(store: Store, tmp_path: Path) -> None:
+    a, b, c = (Track(path_origin=str(tmp_path / f"{n}.mp3"), title=n) for n in "ABC")
+    friday = Playlist(name="Friday", entries=(c.id, a.id, b.id, a.id))
+    store.replace_library(Library.build([a, b, c], (Folder(name="Sets", children=(friday,)),)))
+
+    ascending = select(store, playlists=["Sets/Friday"], sort=Sort("position"))
+    descending = select(store, playlists=["Sets/Friday"], sort=Sort("position", descending=True))
+
+    assert _titles(ascending) == ["C", "A", "B"]
+    assert _titles(descending) == ["B", "A", "C"]
+
+
+@pytest.mark.parametrize("playlists", [[], ["Sets"], ["Fast"], ["Sets/Friday", "Sets/Saturday"]])
+def test_position_needs_exactly_one_playlist(library: Store, playlists: list[str]) -> None:
+    with pytest.raises(RuleError, match="exactly one playlist"):
+        select(library, playlists=playlists, sort=Sort("position"))
+
+
+def test_page_sums_the_length_of_the_whole_selection(store: Store, tmp_path: Path) -> None:
+    minute = 60_000_000
+    store.replace_library(
+        Library.build(
+            [
+                Track(path_origin=str(tmp_path / "1.mp3"), duration_us=5 * minute),
+                Track(path_origin=str(tmp_path / "2.mp3"), duration_us=6 * minute),
+                Track(path_origin=str(tmp_path / "3.mp3")),
+            ],
+            (),
+        )
+    )
+
+    page = select_page(store, limit=1)
+
+    assert (len(page.tracks), page.total, page.duration_us) == (1, 3, 11 * minute)
+
+
+def test_tracks_document_marks_missing_files(library: Store, tracks: dict[str, Track]) -> None:
+    Path(tracks["a"].path_origin).unlink()
+
+    listed = cast("list[dict[str, object]]", documents.tracks_document(select(library))["tracks"])
+
+    assert [(t["title"], t["present"]) for t in listed] == [
+        ("Fall", True),
+        ("Glow", True),
+        ("Rise", False),
+    ]

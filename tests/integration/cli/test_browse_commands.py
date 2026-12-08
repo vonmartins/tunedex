@@ -97,7 +97,7 @@ def test_list_filtered(tmp_path: Path, music: Path) -> None:
     assert result.exit_code == 0, result.stderr
     assert "Rise" in result.stdout
     assert "Fall" not in result.stdout
-    assert result.stdout.endswith(f"1 track in {shown(music / 'techno')}/\n")
+    assert result.stdout.endswith(f"1 track in {shown(music / 'techno')}/, 0:00\n")
 
 
 def test_list_ordered_and_as_json(tmp_path: Path, music: Path) -> None:
@@ -129,7 +129,14 @@ def test_list_missing(tmp_path: Path, music: Path) -> None:
 
 @pytest.mark.parametrize(
     ("arguments", "code"),
-    [(["--where", "bpm>fast"], "invalid_rule"), (["-p", "Nope"], "unknown_playlist")],
+    [
+        (["--where", "bpm>fast"], "invalid_rule"),
+        (["--any", "bpm>fast"], "invalid_rule"),
+        (["-p", "Nope"], "unknown_playlist"),
+        (["--source", "serato"], "invalid_rule"),
+        (["--sort", "position"], "invalid_rule"),
+        (["--sort", "colour_of_sky"], "invalid_rule"),
+    ],
 )
 def test_list_errors(tmp_path: Path, music: Path, arguments: list[str], code: str) -> None:
     text = invoke(tmp_path, "list", *arguments)
@@ -219,7 +226,7 @@ def test_list_paths_under_the_common_folder(tmp_path: Path, music: Path) -> None
 
     assert lines[1].endswith("  techno/b.mp3")
     assert lines[2].endswith("  house/c.mp3")
-    assert lines[-1] == f"3 tracks in {shown(music)}/"
+    assert lines[-1] == f"3 tracks in {shown(music)}/, 0:00"
     document = json.loads(invoke(tmp_path, "list", "--json").stdout)
     assert document["tracks"][0]["path"] == normalize_path(str(music / "techno" / "b.mp3"))
 
@@ -245,3 +252,35 @@ def test_home_is_written_with_a_tilde(monkeypatch: pytest.MonkeyPatch, tmp_path:
 
     assert home_short(f"{home}/Music/a.mp3") == "~/Music/a.mp3"
     assert home_short(f"{home}x/a.mp3") == f"{home}x/a.mp3"
+
+
+def _listed(tmp_path: Path, *arguments: str) -> list[str]:
+    result = invoke(tmp_path, "list", *arguments, "--json")
+    assert result.exit_code == 0, result.stderr
+    return [t["title"] for t in json.loads(result.stdout)["tracks"]]
+
+
+def test_list_search_and_any(tmp_path: Path, music: Path) -> None:
+    assert _listed(tmp_path, "--search", "ARNO") == ["Fall", "Glow"]
+    assert _listed(tmp_path, "--search", "arno", "--any", "genre=House", "--any", "bpm>130") == [
+        "Glow"
+    ]
+    assert _listed(tmp_path, "--search", "a.mp3") == ["Rise"]
+
+
+def test_list_sorted(tmp_path: Path, music: Path) -> None:
+    assert _listed(tmp_path, "-p", "Sets/Friday") == ["Fall", "Rise"]
+    assert _listed(tmp_path, "-p", "Sets/Friday", "--sort", "position") == ["Rise", "Fall"]
+    assert _listed(tmp_path, "--sort", "bpm", "--descending") == ["Rise", "Fall", "Glow"]
+
+
+def test_list_ends_with_count_and_length(tmp_path: Path) -> None:
+    (tmp_path / "home").mkdir()
+    with Store.open(tmp_path / "home" / "library.db") as store:
+        for n, minutes in enumerate((5, 6, 7)):
+            path = tmp_path / "music" / f"{n}.mp3"
+            store.add_track(Track(path_origin=str(path), duration_us=minutes * 60_000_000))
+
+    result = invoke(tmp_path, "list")
+
+    assert result.stdout.splitlines()[-1] == f"3 tracks in {shown(tmp_path / 'music')}/, 18:00"

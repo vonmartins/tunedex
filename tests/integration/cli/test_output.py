@@ -104,7 +104,7 @@ def test_long_paths_are_printed_whole(tmp_path: Path) -> None:
     stored = json.loads(tunedex(home, "list", "--json", color=False).stdout)["tracks"][0]["path"]
 
     assert len(path) > 200
-    assert out.splitlines()[-1] == f"1 track in {home_short(stored.removesuffix('/a.mp3'))}/"
+    assert out.splitlines()[-1] == f"1 track in {home_short(stored.removesuffix('/a.mp3'))}/, 0:00"
 
 
 def test_help_lists_no_color() -> None:

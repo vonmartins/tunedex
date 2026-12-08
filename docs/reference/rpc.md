@@ -2,7 +2,7 @@
 
 The methods and notifications of
 [`tunedex rpc`](../guides/from-another-program.md#with-tunedex-rpc),
-protocol version **1.0.0**. This page is generated from the JSON Schemas
+protocol version **1.1.0**. This page is generated from the JSON Schemas
 that ship with tunedex; `rpc.schema` returns the same schemas. Every request may also
 fail with the protocol's own errors: parse error, invalid request, method not found,
 invalid params, handshake required and internal error (see
@@ -144,11 +144,14 @@ A page of tracks, filtered and sorted.
 | Name | Type | Required | Meaning |
 |---|---|---|---|
 | `where` | array of string | no | Where expressions that must all hold, such as "bpm>=125". |
+| `any` | array of string | no | Where expressions of which at least one must hold, such as "artist=". |
+| `search` | string | no | Words that must each be in the title, artist, album, remixer, label, comment or file name, ignoring case and accents. |
 | `under` | string | no | Only tracks under this folder. |
 | `playlists` | array of string | no | Only tracks of these playlists or folders, by path such as "Sets/Friday". |
+| `sources` | array of string | no | Only tracks linked to these sources, by name such as "mixxx-1a2b3c4d5e6f" or by kind such as "mixxx". |
 | `missing` | boolean | no | Only tracks whose file is not on this computer. |
 | `sort` | object | no | The order; by default artist, title, path. |
-| `sort.field` | string | yes | A track field, as in where expressions. |
+| `sort.field` | string | yes | A track field, as in where expressions, or position for the order of the one playlist selected. |
 | `sort.descending` | boolean | no | Largest first. Tracks without a value come last either way. |
 | `offset` | integer (at least 0) | no | Position of the first track of the page, from 0. |
 | `limit` | integer (at least 1, at most 5000) | no | Tracks in the page; 500 by default. |
@@ -164,6 +167,7 @@ With these fields too:
 | Name | Type | Required | Meaning |
 |---|---|---|---|
 | `total` | integer | yes | How many tracks the filters select, before paging. |
+| `duration_us` | integer | yes | The summed length of the selected tracks before paging, in microseconds; tracks of unknown length count as 0. |
 | `offset` | integer | yes | The page's offset, as asked. |
 
 **Errors:** operation failed (`-32001`) with `not_found`, `invalid_rule` or `unknown_playlist`.
@@ -171,7 +175,7 @@ With these fields too:
 **Example**
 
 ```json
-{"jsonrpc": "2.0", "id": 1, "method": "library.tracks", "params": {"where": ["genre=Techno", "bpm>=125"], "sort": {"field": "bpm", "descending": true}, "offset": 0, "limit": 100}}
+{"jsonrpc": "2.0", "id": 1, "method": "library.tracks", "params": {"where": ["genre=Techno", "bpm>=125"], "search": "rodhad", "sort": {"field": "bpm", "descending": true}, "offset": 0, "limit": 100}}
 ```
 
 ### `library.track`
@@ -538,6 +542,10 @@ As in the [`tunedex-tracks`](json.md#tunedex-tracks) document.
 As in the [`tunedex-tracks`](json.md#tunedex-tracks) document.
 
 ### `track`
+
+As in the [`tunedex-tracks`](json.md#tunedex-tracks) document.
+
+### `listed_track`
 
 As in the [`tunedex-tracks`](json.md#tunedex-tracks) document.
 

@@ -145,8 +145,11 @@ def library_tracks(reader: Reader, params: Params) -> JSONValue:
     page = query.select_page(
         reader.store(),
         where=[query.parse_where(text) for text in params.get("where", [])],
+        any_of=[query.parse_where(text) for text in params.get("any", [])],
+        search=params.get("search"),
         under=_optional_folder(params, "under"),
         playlists=params.get("playlists", []),
+        sources=params.get("sources", []),
         missing=params.get("missing", False),
         sort=None if sort is None else query.Sort(sort["field"], sort.get("descending", False)),
         offset=offset,
@@ -154,7 +157,7 @@ def library_tracks(reader: Reader, params: Params) -> JSONValue:
         library=reader.library(),
     )
     document = documents.tracks_document(page.tracks)
-    return {**document, "total": page.total, "offset": offset}
+    return {**document, "total": page.total, "duration_us": page.duration_us, "offset": offset}
 
 
 def _track(store: Store, ref: str) -> Track:
