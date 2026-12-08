@@ -96,6 +96,18 @@ To know when to read again, poll `library.revision`: the number grows with every
 
 `track.artwork` gives the path of the track's cover, extracted once from the audio file into the home's `cache/artwork` folder, with its media type and size. Load the image from that path. A track without a picture gives `null` values, not an error. Identical covers, such as an album's, share one file.
 
+### Waveforms
+
+`track.waveform` gives the path of a track's waveform, made once from its audio into the home's `cache/waveforms` folder:
+
+```json
+{"jsonrpc": "2.0", "id": 6, "method": "track.waveform", "params": {"track": "5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21", "kind": "overview"}}
+```
+
+The file holds `bins` bins of five unsigned bytes: `min` and `max`, the lowest and highest sample in the bin mapped from -1…1 to 0…255, then `low`, `mid` and `high`, the energy below 250 Hz, up to 4 kHz and above, each scaled against the band's loud level in the track (a few louder bins reach 255). An `overview` has 1024 bins over the whole track; a `detail` has `bins_per_second` (150) bins per second. Both cover `duration_us`, the decoded audio, on the same timeline as cue and grid times, so bin `n` of a detail starts at `n / 150` seconds. A missing file, or audio that cannot be decoded, gives a `null` path and 0 bins, not an error.
+
+The first request for a track decodes it, about a second for a 6-minute track, so it runs on the worker like plans; both kinds are made at once, and later requests read the cache until the file changes. Waveforms need the optional dependencies (see [Install](../install.md#optional-waveforms-for-apps)): without them, `track.waveform` is not in `rpc.hello`'s `methods`.
+
 ### Planning, confirming and applying
 
 Each operation of the command line has a `plan.*` method that writes nothing and keeps the plan: `plan.scan`, `plan.import`, `plan.fix`, `plan.merge`, `plan.relocate`, `plan.enrich`, `plan.export`, `plan.write_tags` and `plan.rename`. Its result is a `plan_id` and the plan as a [`tunedex-plan`](../reference/json.md#tunedex-plan) document, to show to the user:

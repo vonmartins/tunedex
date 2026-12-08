@@ -101,6 +101,7 @@ uv tool install tunedex
 
 or `pipx install tunedex`. Python 3.11 or later, on Linux, macOS and Windows.
 Recognizing tracks needs [fpcalc](https://acoustid.org/chromaprint) (Chromaprint).
+Apps that draw waveforms over `tunedex rpc` need `tunedex[waveforms]` (PyAV and numpy).
 For the development version, install `git+https://github.com/vonmartins/tunedex@dev`.
 
 ## Quick start

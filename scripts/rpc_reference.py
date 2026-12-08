@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from tunedex.rpc import PROTOCOL_VERSION, schema
-from tunedex.rpc.server import NOTIFICATIONS, method_names
+from tunedex.rpc.server import NOTIFICATIONS, all_method_names
 
 # An example of each method's params, checked against its schema by the tests.
 EXAMPLES: dict[str, dict[str, Any]] = {
@@ -46,6 +46,7 @@ EXAMPLES: dict[str, dict[str, Any]] = {
     "plan.rename": {"pattern": "{artist} - {title}"},
     "plan.restore": {"target": "library", "snapshot": "000003-20261207T101500Z"},
     "plan.apply": {"plan_id": "9f3b2c1d0e4a5b6c", "confirm": True},
+    "track.waveform": {"track": "5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21", "kind": "overview"},
     "$/progress": {"id": 7, "stage": "files", "done": 250, "folder": "/home/me/Music"},
     "$/cancel": {"id": 7},
 }
@@ -74,6 +75,10 @@ ERRORS: dict[str, str] = {
         "operation failed (`-32001`) with `needs_confirmation`, `unknown_plan`,"
         " `stale_target` or `apply_failed`; `snapshot_error` when a restore fails, after"
         " putting back the previous state; cancelled (`-32800`)"
+    ),
+    "track.waveform": (
+        "operation failed (`-32001`) with `not_found` for an unknown track; method not found"
+        " (`-32601`) without tunedex[waveforms]"
     ),
 }
 
@@ -184,7 +189,7 @@ def _example(name: str, method: bool) -> list[str]:
 
 def render() -> str:
     lines = [INTRO, "## Methods", ""]
-    for name in method_names():
+    for name in all_method_names():
         params = schema.params_schema(name)
         lines += [f"### `{name}`", "", params.get("title", ""), "", "**Parameters**", ""]
         lines += _table(params)

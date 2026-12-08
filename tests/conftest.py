@@ -4,6 +4,10 @@ from pathlib import Path
 import pytest
 
 from tunedex.store import Store
+from tunedex.waveform import available
+
+# Waveform tests need the optional tunedex[waveforms] group.
+collect_ignore_glob = [] if available() else ["*/waveform/*", "support/waveform.py"]
 
 
 @pytest.fixture

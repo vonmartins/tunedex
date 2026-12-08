@@ -2,7 +2,7 @@
 
 The methods and notifications of
 [`tunedex rpc`](../guides/from-another-program.md#with-tunedex-rpc),
-protocol version **1.3.0**. This page is generated from the JSON Schemas
+protocol version **1.4.0**. This page is generated from the JSON Schemas
 that ship with tunedex; `rpc.schema` returns the same schemas. Every request may also
 fail with the protocol's own errors: parse error, invalid request, method not found,
 invalid params, handshake required and internal error (see
@@ -587,6 +587,36 @@ A `apply_result` (see [Shared types](#shared-types)).
 
 ```json
 {"jsonrpc": "2.0", "id": 1, "method": "plan.apply", "params": {"plan_id": "9f3b2c1d0e4a5b6c", "confirm": true}}
+```
+
+### `track.waveform`
+
+The track's waveform, decoded on the file's own timeline and cached in the home. Offered only when tunedex[waveforms] is installed; it runs on the worker, like plans.
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `track` | string | yes | The track's id or the path of its file. |
+| `kind` | `"overview"` \| `"detail"` | yes | overview: 1024 bins over the whole track; detail: 150 bins per second. |
+
+**Result**
+
+The cached waveform, or a null path when the file is missing or its audio cannot be decoded.
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `path` | string or null | yes | The waveform file in the home's waveform cache: bins of five unsigned bytes (min, max, low, mid, high). It never changes while it exists. |
+| `bins` | integer | yes | How many bins the file holds; 0 without one. |
+| `bins_per_second` | integer or null | yes | 150 for detail; null for overview and without a file. |
+| `duration_us` | integer or null | yes | The decoded audio's length in microseconds, the bins' time span. |
+
+**Errors:** operation failed (`-32001`) with `not_found` for an unknown track; method not found (`-32601`) without tunedex[waveforms].
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "track.waveform", "params": {"track": "5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21", "kind": "overview"}}
 ```
 
 ## Notifications

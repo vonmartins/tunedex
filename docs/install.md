@@ -40,6 +40,24 @@ To upgrade later, run `uv tool upgrade tunedex` or `pipx upgrade tunedex`.
 
 Nothing else needs `fpcalc`.
 
+## Optional: waveforms for apps
+
+Apps that use [`tunedex rpc`](guides/from-another-program.md#waveforms) can draw each track's waveform. Decoding audio needs two more packages, PyAV (which brings its own FFmpeg) and numpy, about 30 MB. Install tunedex with them:
+
+=== "uv"
+
+    ```sh
+    uv tool install "tunedex[waveforms]"
+    ```
+
+=== "pipx"
+
+    ```sh
+    pipx install "tunedex[waveforms]"
+    ```
+
+The command line does not need them.
+
 ## Next
 
 Follow the [tutorial](tutorial.md).

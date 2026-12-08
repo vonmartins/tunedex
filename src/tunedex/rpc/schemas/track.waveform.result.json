@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/track.waveform.result.json",
+  "title": "The track's waveform, decoded on the file's own timeline and cached in the home. Offered only when tunedex[waveforms] is installed; it runs on the worker, like plans.",
+  "description": "The cached waveform, or a null path when the file is missing or its audio cannot be decoded.",
+  "type": "object",
+  "properties": {
+    "path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The waveform file in the home's waveform cache: bins of five unsigned bytes (min, max, low, mid, high). It never changes while it exists."
+    },
+    "bins": {
+      "type": "integer",
+      "description": "How many bins the file holds; 0 without one."
+    },
+    "bins_per_second": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "150 for detail; null for overview and without a file."
+    },
+    "duration_us": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The decoded audio's length in microseconds, the bins' time span."
+    }
+  },
+  "required": [
+    "bins",
+    "bins_per_second",
+    "duration_us",
+    "path"
+  ],
+  "additionalProperties": false
+}
