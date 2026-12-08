@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/library.dupes.result.json",
+  "title": "The duplicate groups, the suggested track first: the tunedex-dupes document.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "tunedex-dupes"
+    },
+    "version": {
+      "const": 1
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Artist and title of the song."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why they are the same song."
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "track_id": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "format": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bitrate": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "duration_us": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "cues": {
+                  "type": "integer",
+                  "description": "How many cues."
+                },
+                "playlists": {
+                  "type": "integer",
+                  "description": "How many playlists hold it."
+                },
+                "present": {
+                  "type": "boolean"
+                },
+                "suggested": {
+                  "type": "boolean",
+                  "description": "The track to keep: the first one."
+                }
+              },
+              "required": [
+                "bitrate",
+                "cues",
+                "duration_us",
+                "format",
+                "path",
+                "playlists",
+                "present",
+                "suggested",
+                "track_id"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "name",
+          "reason",
+          "tracks"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "format",
+    "groups",
+    "version"
+  ],
+  "additionalProperties": false
+}

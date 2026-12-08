@@ -11,13 +11,11 @@ from tunedex.cli import _console, _flow, _options, _paths
 from tunedex.cli._console import Line
 from tunedex.cli._flow import fail, home_of, reported_errors, run
 from tunedex.model.paths import normalize_path
-from tunedex.model.unmapped import JSONValue
 from tunedex.planning import Engine, Plan
 from tunedex.planning.deduplicating import Copy, Decision, Group, GroupKey
 from tunedex.planning.render import file_size, text_value
+from tunedex.query import documents
 
-JSON_FORMAT = "tunedex-dupes"
-JSON_VERSION = 1
 _ANSWERS = (
     "Enter keeps the marked track, a number keeps that one, s skips the group,"
     " i marks it as not duplicates, q stops asking"
@@ -80,7 +78,7 @@ def dupes(
         with reported_errors(as_json), home_of(ctx).engine() as engine:
             groups = engine.find_duplicates(under=folder)
         if as_json:
-            typer.echo(json.dumps(_report_json(groups), ensure_ascii=False, indent=2))
+            typer.echo(json.dumps(documents.dupes_document(groups), ensure_ascii=False, indent=2))
         else:
             _console.echo_lines(_report_text(groups))
         return
@@ -201,31 +199,3 @@ def _details(copy: Copy) -> tuple[str, ...]:
         except OSError:
             size = "?"
     return kind, rate.rjust(9), length.rjust(5), cues, playlists, size
-
-
-def _report_json(groups: Sequence[Group]) -> dict[str, JSONValue]:
-    return {
-        "format": JSON_FORMAT,
-        "version": JSON_VERSION,
-        "groups": [
-            {
-                "name": group.name,
-                "reason": group.reason,
-                "tracks": [
-                    {
-                        "track_id": str(c.track.id),
-                        "path": c.track.path,
-                        "format": c.track.file_format,
-                        "bitrate": c.track.bitrate,
-                        "duration_us": c.track.duration_us,
-                        "cues": len(c.track.cues),
-                        "playlists": c.playlists,
-                        "present": c.present,
-                        "suggested": i == 0,
-                    }
-                    for i, c in enumerate(group.copies)
-                ],
-            }
-            for group in groups
-        ],
-    }

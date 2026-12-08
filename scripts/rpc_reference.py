@@ -32,6 +32,8 @@ EXAMPLES: dict[str, dict[str, Any]] = {
     "library.track": {"track": "/home/me/Music/techno/a.flac"},
     "track.artwork": {"track": "5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"},
     "library.snapshots": {"target": "library"},
+    "library.dupes": {"under": "/home/me/Music/new"},
+    "library.locations": {},
     "plan.scan": {"folder": "/home/me/Music"},
     "plan.import": {"source": "rekordbox", "location": "/home/me/rekordbox.xml"},
     "plan.fix": {"only": ["remove_urls"]},
@@ -63,6 +65,8 @@ ERRORS: dict[str, str] = {
     "library.track": "operation failed (`-32001`) with `not_found`",
     "track.artwork": "operation failed (`-32001`) with `not_found` for an unknown track",
     "library.snapshots": "none beyond the protocol's",
+    "library.dupes": "none beyond the protocol's",
+    "library.locations": "none beyond the protocol's",
     "plan.restore": (
         "operation failed (`-32001`) with `snapshot_error` for an unknown target or snapshot"
     ),

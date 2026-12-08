@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/library.locations.result.json",
+  "title": "Where plans read and write for each app when no location is given.",
+  "type": "object",
+  "properties": {
+    "locations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "enum": [
+              "mixxx",
+              "rekordbox",
+              "beets",
+              "m3u"
+            ]
+          },
+          "import": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What plan.import reads without a location; null when one must be given."
+          },
+          "export": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What plan.export writes without a location; null when one must be given."
+          },
+          "found": {
+            "type": "boolean",
+            "description": "Whether a library of the app is at import."
+          }
+        },
+        "required": [
+          "export",
+          "found",
+          "import",
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "locations"
+  ],
+  "additionalProperties": false
+}
