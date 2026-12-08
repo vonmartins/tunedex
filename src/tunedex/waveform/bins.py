@@ -10,6 +10,10 @@ and the energy of each band. Overview bins are made from runs of detail bins, so
 pass gives both.
 """
 
+# numpy 2.5's stubs, read for the Python 3.11 that pyright checks against, leave part of
+# their array-like parameter types unknown; the results used here are fully typed.
+# pyright: reportUnknownMemberType=false
+
 from collections.abc import Iterable
 from dataclasses import dataclass
 
