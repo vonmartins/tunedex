@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, cast
 
-from tunedex import query
+from tunedex import query, waveform
 from tunedex.adapters.contract import Adapter
 from tunedex.adapters.m3u import M3UAdapter
 from tunedex.adapters.mixxx import MixxxAdapter
@@ -134,6 +134,11 @@ class Reader:
             if self._identity is not None:
                 self.close_store()
             yield
+
+    def track(self, ref: str) -> Track:
+        """The track whose id or path is ``ref``, from any thread."""
+        with self._lock:
+            return _track(self.store(), ref)
 
     def close_store(self) -> None:
         if self._store is not None:
@@ -272,6 +277,7 @@ class Work:
     steps: Steps
     written: WriteProgress
     reads_paused: Callable[[], contextlib.AbstractContextManager[None]]
+    find_track: Callable[[str], Track]
 
     @contextlib.contextmanager
     def engine(self) -> Generator[Engine]:
@@ -493,6 +499,22 @@ def _restore(work: Work, plan: RestorePlan) -> JSONValue:
     return apply_result_json(result)
 
 
+def track_waveform(work: Work, params: Params) -> JSONValue:
+    # Imported here: the module needs the optional waveform dependencies.
+    from tunedex.waveform.cache import WaveformCache
+
+    track = work.find_track(params["track"])
+    found = WaveformCache(work.home.waveform_folder).waveform(track.path_origin, params["kind"])
+    if found is None:
+        return {"path": None, "bins": 0, "bins_per_second": None, "duration_us": None}
+    return {
+        "path": str(found.path),
+        "bins": found.bins,
+        "bins_per_second": found.bins_per_second,
+        "duration_us": found.duration_us,
+    }
+
+
 READS: dict[str, Callable[[Reader, Params], JSONValue]] = {
     "library.status": library_status,
     "library.revision": library_revision,
@@ -517,4 +539,12 @@ WORK: dict[str, Callable[[Work, Params], JSONValue]] = {
     "plan.rename": plan_rename,
     "plan.restore": plan_restore,
     "plan.apply": plan_apply,
+    "track.waveform": track_waveform,
 }
+OPTIONAL: dict[str, Callable[[], bool]] = {"track.waveform": waveform.available}
+"""Methods offered only when their optional dependencies are installed."""
+
+
+def offered(name: str) -> bool:
+    """Whether the method ``name`` can run here."""
+    return name not in OPTIONAL or OPTIONAL[name]()

@@ -5,6 +5,8 @@ import sys
 
 import pytest
 
+from tunedex.waveform import available
+
 CORE_PACKAGES = [
     "tunedex.model",
     "tunedex.store",
@@ -19,6 +21,8 @@ CORE_PACKAGES = [
     "tunedex.timing",
     "tunedex.rpc",
 ]
+if available():  # its modules need the optional waveform dependencies
+    CORE_PACKAGES.insert(-1, "tunedex.waveform")
 # Packages the protocol server builds on: none of them may import it.
 BELOW_RPC = [p for p in CORE_PACKAGES if p != "tunedex.rpc"]
 

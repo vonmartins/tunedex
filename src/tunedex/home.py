@@ -18,6 +18,7 @@ SNAPSHOTS = "snapshots"
 RULES = "rules.yaml"
 CACHE = "cache.db"
 ARTWORK = Path("cache") / "artwork"
+WAVEFORMS = Path("cache") / "waveforms"
 HOME_VARIABLE = "TUNEDEX_HOME"
 
 
@@ -66,6 +67,11 @@ class Home:
     def artwork_folder(self) -> Path:
         """The cache of covers extracted from audio files; safe to delete."""
         return self.path / ARTWORK
+
+    @property
+    def waveform_folder(self) -> Path:
+        """The cache of waveforms made from audio files; safe to delete."""
+        return self.path / WAVEFORMS
 
     @property
     def exists(self) -> bool:

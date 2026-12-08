@@ -870,6 +870,42 @@ def _plan_methods() -> dict[str, Method]:
         ref("apply_result"),
         "Apply a kept plan, once the user confirmed it.",
     )
+    methods["track.waveform"] = (
+        params(
+            {
+                "track": track_ref(),
+                "kind": described(
+                    enum("overview", "detail"),
+                    "overview: 1024 bins over the whole track; detail: 150 bins per second.",
+                ),
+            },
+            ("track", "kind"),
+        ),
+        result(
+            {
+                "path": described(
+                    nullable(STRING),
+                    "The waveform file in the home's waveform cache: bins of five unsigned"
+                    " bytes (min, max, low, mid, high). It never changes while it exists.",
+                ),
+                "bins": described(INTEGER, "How many bins the file holds; 0 without one."),
+                "bins_per_second": described(
+                    nullable(INTEGER), "150 for detail; null for overview and without a file."
+                ),
+                "duration_us": described(
+                    nullable(INTEGER),
+                    "The decoded audio's length in microseconds, the bins' time span.",
+                ),
+            },
+            description=(
+                "The cached waveform, or a null path when the file is missing or its"
+                " audio cannot be decoded."
+            ),
+        ),
+        "The track's waveform, decoded on the file's own timeline and cached in the home."
+        " Offered only when tunedex[waveforms] is installed; it runs on the worker, like"
+        " plans.",
+    )
     return methods
 
 

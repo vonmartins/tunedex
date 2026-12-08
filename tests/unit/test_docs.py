@@ -330,12 +330,12 @@ def test_protocol_reference_matches_the_schemas() -> None:
 
 
 def test_every_rpc_method_is_covered() -> None:
-    from tunedex.rpc.server import NOTIFICATIONS, method_names
+    from tunedex.rpc.server import NOTIFICATIONS, all_method_names
 
     page = RPC_REFERENCE.read_text(encoding="utf-8")
     headings = set(re.findall(r"^### `([^`]+)`$", page, flags=re.MULTILINE))
 
-    assert set(method_names()) | set(NOTIFICATIONS) <= headings
+    assert set(all_method_names()) | set(NOTIFICATIONS) <= headings
 
 
 def test_rpc_reference_examples_match_the_schemas() -> None:

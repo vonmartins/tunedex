@@ -6,7 +6,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from tunedex.rpc import schema
-from tunedex.rpc.server import NOTIFICATIONS, method_names
+from tunedex.rpc.server import NOTIFICATIONS, all_method_names
 
 # Keywords ``schema.problems`` checks, plus annotations that check nothing.
 CHECKED = {"type", "enum", "minimum", "maximum", "minLength", "properties", "required"}
@@ -16,7 +16,7 @@ ANNOTATIONS = {"$schema", "$id", "title", "description"}
 
 def expected_files() -> set[str]:
     files = {schema.DEFS}
-    for name in method_names():
+    for name in all_method_names():
         files |= {f"{schema.stem(name)}.params.json", f"{schema.stem(name)}.result.json"}
     files |= {f"{schema.stem(name)}.params.json" for name in NOTIFICATIONS}
     return files
@@ -57,7 +57,7 @@ def keywords(node: Any, found: set[str]) -> set[str]:
     return found
 
 
-@pytest.mark.parametrize("name", [*method_names(), "$/cancel"])
+@pytest.mark.parametrize("name", [*all_method_names(), "$/cancel"])
 def test_params_schemas_use_only_what_the_server_checks(name: str) -> None:
     used = keywords(schema.params_schema(name), set())
 

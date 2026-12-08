@@ -55,7 +55,12 @@ NOTIFICATIONS = ("$/progress", "$/cancel")
 
 
 def method_names() -> list[str]:
-    """Every method the server offers, in a stable order."""
+    """Every method the server offers here, in a stable order."""
+    return [name for name in all_method_names() if methods.offered(name)]
+
+
+def all_method_names() -> list[str]:
+    """Every method of the protocol, including those whose dependencies are missing here."""
     return [*PROTOCOL_METHODS, *methods.READS, *methods.WORK]
 
 
@@ -217,7 +222,7 @@ class Server:
             with self._reader.locked():
                 answer = self._guarded(methods.READS[method], self._reader, checked)
             self._send(response(request_id, answer))
-        elif method in methods.WORK:
+        elif method in methods.WORK and methods.offered(method):
             self._jobs.put(_Job(request_id, method, self._checked(method, params)))
         else:
             raise RpcError(METHOD_NOT_FOUND, f"no method {method}")
@@ -252,7 +257,7 @@ class Server:
         name: str = self._checked("rpc.schema", params)["method"]
         if name in NOTIFICATIONS:
             return {"params": schema.params_schema(name), "defs": schema.load(schema.DEFS)}
-        if name not in method_names():
+        if name not in all_method_names():
             raise RpcError(INVALID_PARAMS, f"params.method: no method {name}")
         return {
             "params": schema.params_schema(name),
@@ -302,6 +307,7 @@ class Server:
             steps=lambda done, total: progress.report("tracks", done, total),
             written=lambda done, total: progress.report("files_written", done, total),
             reads_paused=self._reader.paused,
+            find_track=self._reader.track,
         )
         try:
             if self._before_work is not None:

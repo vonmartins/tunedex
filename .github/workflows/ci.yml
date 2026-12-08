@@ -30,7 +30,7 @@ jobs:
           enable-cache: true
 
       - name: Install
-        run: uv sync --locked
+        run: uv sync --locked --extra waveforms
 
       - name: Lint
         run: uv run --frozen ruff check
@@ -43,6 +43,23 @@ jobs:
 
       - name: Test
         run: uv run --frozen pytest --durations=25
+
+  without-waveforms:
+    name: without tunedex[waveforms]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.14"
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Test
+        run: uv run --frozen pytest
 
   docs:
     name: docs

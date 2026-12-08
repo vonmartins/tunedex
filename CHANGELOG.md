@@ -44,6 +44,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `library.dupes` gives apps the duplicate groups, and `library.locations` where imports
   and exports read and write by default for Mixxx, Rekordbox, beets and M3U. The
   protocol is now version 1.3.0.
+- Waveforms for apps: `track.waveform` gives a track's overview (1024 bins) or detail
+  (150 bins per second), each bin its range and its low, mid and high energy, decoded on
+  the file's own timeline so it lines up with cues, and cached in the home. It needs the
+  optional `tunedex[waveforms]` group (PyAV and numpy); without it the method is not
+  offered. The protocol is now version 1.4.0.
 
 ### Changed
 

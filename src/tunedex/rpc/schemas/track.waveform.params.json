@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/track.waveform.params.json",
+  "title": "The track's waveform, decoded on the file's own timeline and cached in the home. Offered only when tunedex[waveforms] is installed; it runs on the worker, like plans.",
+  "type": "object",
+  "properties": {
+    "track": {
+      "type": "string",
+      "description": "The track's id or the path of its file.",
+      "minLength": 1
+    },
+    "kind": {
+      "enum": [
+        "overview",
+        "detail"
+      ],
+      "description": "overview: 1024 bins over the whole track; detail: 150 bins per second."
+    }
+  },
+  "required": [
+    "track",
+    "kind"
+  ],
+  "additionalProperties": false
+}
