@@ -26,6 +26,7 @@ Commands that change something show a plan and write nothing unless --apply is g
 * `scan`: Add, update, move and mark missing the...
 * `relocate`: Find, under a folder, the files of the...
 * `shift`: Move the cues, loops and beat grid of the...
+* `edit`: Set fields and tags of the chosen tracks...
 * `fix`: Clean the tags of the library's tracks...
 * `enrich`: Fill in tags from MusicBrainz for the...
 * `dupes`: Report tracks that are the same song, and...
@@ -69,6 +70,7 @@ $ tunedex list [OPTIONS]
 
 **Options**:
 
+* `-t, --track <str>`: Only this track, by id or by the path of its file; repeatable.
 * `-w, --where <str>`: Only tracks where FIELD OP VALUE holds, such as bpm>=170 or title~remix. Operators: = != ~ !~ > >= < <=. Repeatable; all must hold.
 * `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
 * `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
@@ -193,9 +195,53 @@ $ tunedex shift [OPTIONS] {MS}
 
 **Options**:
 
+* `-t, --track <str>`: Only this track, by id or by the path of its file; repeatable.
 * `-w, --where <str>`: Only tracks where FIELD OP VALUE holds, such as bpm>=170 or title~remix. Operators: = != ~ !~ > >= < <=. Repeatable; all must hold.
+* `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
+* `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
 * `--under <path>`: Only the tracks under this folder.
 * `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak; repeatable.
+* `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
+* `--missing`: Only tracks whose file is not on this computer.
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+## `tunedex edit`
+
+Set fields and tags of the chosen tracks by hand, the same on every track.
+
+Fields: title, artist, album, album_artist, original_artist, genre, comment,
+grouping, composer, producer, lyricist, remixer, mix, label, extra1, extra2, year,
+track_number, disc_number, bpm, key (Open Key or musical, such as 1m or Am),
+energy (0-10), rating (0-5) and color (#RRGGBB). Choose the tracks with the
+selection options: an edit never covers the whole library by default. Only the
+library changes; write-tags writes the new values into the files.
+
+Example: tunedex edit --track ~/Music/a.mp3 --set genre=Techno --set year=2024
+
+Example: tunedex edit --playlist Sets/Friday --add-tag peak --apply
+
+**Usage**:
+
+```console
+$ tunedex edit [OPTIONS]
+```
+
+**Options**:
+
+* `--set FIELD=VALUE`: Set this field on every chosen track, such as genre=Techno or key=Am; repeatable.
+* `--clear FIELD`: Empty this field; repeatable.
+* `--add-tag <str>`: Add this tag; repeatable.
+* `--remove-tag <str>`: Remove this tag; repeatable.
+* `-t, --track <str>`: Only this track, by id or by the path of its file; repeatable.
+* `-w, --where <str>`: Only tracks where FIELD OP VALUE holds, such as bpm>=170 or title~remix. Operators: = != ~ !~ > >= < <=. Repeatable; all must hold.
+* `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
+* `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
+* `--under <path>`: Only the tracks under this folder.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak; repeatable.
+* `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
 * `--missing`: Only tracks whose file is not on this computer.
 * `--apply`: Apply the plan (asks for confirmation).
 * `-y, --yes`: Do not ask for confirmation.
@@ -210,7 +256,11 @@ Fixes remove URLs, video ids and odd characters, and move featured artists and
 remixers to their fields. Each change names the fix or rule that made it. Only the
 library changes; audio files are never touched.
 
+Without selection options, every track is fixed.
+
 Example: tunedex fix --only remove_urls --under ~/Music/new
+
+Example: tunedex fix --track ~/Music/dl/a.mp3 --track ~/Music/dl/b.mp3
 
 **Usage**:
 
@@ -222,7 +272,14 @@ $ tunedex fix [OPTIONS]
 
 * `--rules <path>`: Rules file. Default: rules.yaml in the tunedex home if it exists, else the bundled fixes.
 * `--only <str>`: Only this fix or rule id; repeatable, or separated by commas.
+* `-t, --track <str>`: Only this track, by id or by the path of its file; repeatable.
+* `-w, --where <str>`: Only tracks where FIELD OP VALUE holds, such as bpm>=170 or title~remix. Operators: = != ~ !~ > >= < <=. Repeatable; all must hold.
+* `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
+* `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
 * `--under <path>`: Only the tracks under this folder.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak; repeatable.
+* `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
+* `--missing`: Only tracks whose file is not on this computer.
 * `--apply`: Apply the plan (asks for confirmation).
 * `-y, --yes`: Do not ask for confirmation.
 * `--json`: Print only a JSON document on stdout.
@@ -236,6 +293,8 @@ Sends each file's fingerprint (from fpcalc) to AcoustID, then asks MusicBrainz. 
 only command that uses the network; answers are cached in the tunedex home. Edits made
 in tunedex are kept, and audio files are never touched.
 
+Without selection options, every track is looked up.
+
 Example: tunedex enrich --under ~/Music/new
 
 **Usage**:
@@ -246,7 +305,14 @@ $ tunedex enrich [OPTIONS]
 
 **Options**:
 
+* `-t, --track <str>`: Only this track, by id or by the path of its file; repeatable.
+* `-w, --where <str>`: Only tracks where FIELD OP VALUE holds, such as bpm>=170 or title~remix. Operators: = != ~ !~ > >= < <=. Repeatable; all must hold.
+* `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
+* `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
 * `--under <path>`: Only the tracks under this folder.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak; repeatable.
+* `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
+* `--missing`: Only tracks whose file is not on this computer.
 * `--refresh`: Ask AcoustID and MusicBrainz again, ignoring the cache.
 * `--apply`: Apply the plan (asks for confirmation).
 * `-y, --yes`: Do not ask for confirmation.
@@ -292,7 +358,11 @@ lyricist. Cover art and every other tag stay. MP3, FLAC, WAV and AIFF files are
 written; files changed since the last scan are skipped. A snapshot of the tags
 (target tags) is taken first, so the write can be undone.
 
+Without selection options, every track's file is in scope.
+
 Example: tunedex write-tags --under ~/Music/new --apply
+
+Example: tunedex write-tags --playlist Sets/Friday
 
 **Usage**:
 
@@ -302,7 +372,14 @@ $ tunedex write-tags [OPTIONS]
 
 **Options**:
 
+* `-t, --track <str>`: Only this track, by id or by the path of its file; repeatable.
+* `-w, --where <str>`: Only tracks where FIELD OP VALUE holds, such as bpm>=170 or title~remix. Operators: = != ~ !~ > >= < <=. Repeatable; all must hold.
+* `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
+* `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
 * `--under <path>`: Only the tracks under this folder.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak; repeatable.
+* `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
+* `--missing`: Only tracks whose file is not on this computer.
 * `--apply`: Apply the plan (asks for confirmation).
 * `-y, --yes`: Do not ask for confirmation.
 * `--json`: Print only a JSON document on stdout.
@@ -329,7 +406,14 @@ $ tunedex rename [OPTIONS]
 **Options**:
 
 * `--pattern <str>`: File name pattern, such as '{artist} - {title}{ (remixer remix)}'. Default: the rename pattern of rules.yaml in the tunedex home, else '{artist} - {title}'.
+* `-t, --track <str>`: Only this track, by id or by the path of its file; repeatable.
+* `-w, --where <str>`: Only tracks where FIELD OP VALUE holds, such as bpm>=170 or title~remix. Operators: = != ~ !~ > >= < <=. Repeatable; all must hold.
+* `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
+* `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
 * `--under <path>`: Only the tracks under this folder.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak; repeatable.
+* `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
+* `--missing`: Only tracks whose file is not on this computer.
 * `--apply`: Apply the plan (asks for confirmation).
 * `-y, --yes`: Do not ask for confirmation.
 * `--json`: Print only a JSON document on stdout.

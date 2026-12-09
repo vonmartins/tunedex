@@ -10,14 +10,16 @@ from tunedex.model.library import Library
 from tunedex.model.paths import normalize_path
 from tunedex.model.playlist import Folder, MatchMode, Playlist, Rule, Smartlist
 from tunedex.model.track import Track
-from tunedex.planning import UnknownPlaylistError
+from tunedex.planning import InvalidArgumentError, UnknownPlaylistError
 from tunedex.query import (
+    Selection,
     Sort,
     documents,
     parse_where,
     playlist_tree,
     select,
     select_page,
+    select_tracks,
     status,
     track_view,
 )
@@ -379,3 +381,80 @@ def test_tracks_document_marks_missing_files(library: Store, tracks: dict[str, T
         ("Glow", True),
         ("Rise", False),
     ]
+
+
+# Track ids
+
+
+def test_track_ids(library: Store, tracks: dict[str, Track]) -> None:
+    ids = [str(tracks["a"].id), str(tracks["c"].id)]
+    assert titles(select(library, tracks=ids)) == ["Glow", "Rise"]
+
+
+def test_track_by_path(library: Store, tracks: dict[str, Track]) -> None:
+    assert titles(select(library, tracks=[tracks["b"].path_origin])) == ["Fall"]
+
+
+def test_track_ids_with_where(library: Store, tracks: dict[str, Track]) -> None:
+    ids = [str(t.id) for t in tracks.values()]
+    assert titles(select(library, tracks=ids, where=[parse_where("genre=Techno")])) == [
+        "Fall",
+        "Rise",
+    ]
+
+
+def test_unknown_track_id(library: Store) -> None:
+    unknown = str(uuid.uuid4())
+    with pytest.raises(NotFoundError, match=unknown):
+        select(library, tracks=[unknown])
+
+
+def test_empty_list_of_ids(library: Store) -> None:
+    with pytest.raises(InvalidArgumentError):
+        select(library, tracks=[])
+
+
+def test_track_ids_in_a_page(library: Store, tracks: dict[str, Track]) -> None:
+    page = select_page(library, tracks=[str(tracks["a"].id)], library=library.load_library())
+    assert [t.title for t in page.tracks] == ["Rise"]
+    assert page.total == 1
+
+
+# Selections
+
+
+def test_empty_selection_selects_every_track(library: Store) -> None:
+    assert Selection().empty
+    assert titles(select_tracks(library)) == titles(select(library))
+    assert titles(select_tracks(library, Selection())) == ["Fall", "Glow", "Rise"]
+
+
+def test_selection_matches_select(library: Store, tracks: dict[str, Track]) -> None:
+    chosen = Selection(
+        tracks=tuple(str(t.id) for t in tracks.values()),
+        where=(parse_where("bpm>=125"),),
+        any_of=(parse_where("title~i"), parse_where("title~a")),
+        search="alpha",
+        playlists=("Sets",),
+    )
+    expected = select(
+        library,
+        tracks=chosen.tracks,
+        where=chosen.where,
+        any_of=chosen.any_of,
+        search="alpha",
+        playlists=["Sets"],
+    )
+    assert titles(select_tracks(library, chosen)) == titles(expected) == ["Fall"]
+    assert not chosen.empty
+
+
+def test_selection_within_a_folder(library: Store, tmp_path: Path) -> None:
+    folder = tmp_path / "music" / "techno"
+    chosen = Selection(where=(parse_where("bpm>130"),)).within(folder)
+    assert chosen.under == folder
+    assert not chosen.only_under
+    assert Selection().within(folder).only_under
+    assert titles(select_tracks(library, chosen)) == ["Rise"]
+    with pytest.raises(InvalidArgumentError):
+        chosen.within(tmp_path / "music" / "house")

@@ -4,6 +4,16 @@
   "title": "A page of tracks, filtered and sorted.",
   "type": "object",
   "properties": {
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "The track's id or the path of its file.",
+        "minLength": 1
+      },
+      "description": "Only these tracks, by id or by the path of the file. Not empty.",
+      "minItems": 1
+    },
     "where": {
       "type": "array",
       "items": {

@@ -1,0 +1,232 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.edit.params.json",
+  "title": "Plan editing the selected tracks by hand (tunedex edit): the same values on every track. Needs at least one filter, and changes only the library.",
+  "type": "object",
+  "properties": {
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "The track's id or the path of its file.",
+        "minLength": 1
+      },
+      "description": "Only these tracks, by id or by the path of the file. Not empty.",
+      "minItems": 1
+    },
+    "where": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Where expressions that must all hold, such as \"bpm>=125\"."
+    },
+    "any": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Where expressions of which at least one must hold, such as \"artist=\"."
+    },
+    "search": {
+      "type": "string",
+      "description": "Words that must each be in the title, artist, album, remixer, label, comment or file name, ignoring case and accents."
+    },
+    "under": {
+      "type": "string",
+      "description": "Only tracks under this folder."
+    },
+    "playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Only tracks of these playlists or folders, by path such as \"Sets/Friday\"."
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Only tracks linked to these sources, by name such as \"mixxx-1a2b3c4d5e6f\" or by kind such as \"mixxx\"."
+    },
+    "missing": {
+      "type": "boolean",
+      "description": "Only tracks whose file is not on this computer."
+    },
+    "set": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artist": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "album": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "album_artist": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "original_artist": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "genre": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "comment": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "grouping": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "composer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "producer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lyricist": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "remixer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mix": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "extra1": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "extra2": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "year": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "track_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "disc_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "bpm": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "key": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A key in Open Key or musical notation, such as \"1m\" or \"Am\"."
+        },
+        "energy": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rating": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "color": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A color such as \"#FF0000\"."
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "The fields to set on every selected track; null clears a field."
+    },
+    "add_tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "A tag.",
+        "minLength": 1
+      },
+      "description": "Tags to add to every selected track that lacks them."
+    },
+    "remove_tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "A tag.",
+        "minLength": 1
+      },
+      "description": "Tags to remove from every selected track that has them."
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

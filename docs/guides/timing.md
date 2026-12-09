@@ -70,7 +70,7 @@ tunedex shift -26 --where "artist=Rødhåd" --apply
 ```
 
 - The amount is in milliseconds, up to three decimals: positive moves times later, negative earlier, at most 1000 ms either way.
-- Tracks are chosen with the filters of `tunedex list`: `--where`, `--under`, `--playlist` and `--missing`. Without filters, every track with cues or a grid is shifted.
+- Tracks are chosen with the filters of `tunedex list`: `--track`, `--where`, `--any`, `--search`, `--under`, `--playlist`, `--source` and `--missing`. Without filters, every track with cues or a grid is shifted.
 - A cue that would start before 0 starts at 0, a loop that would end at 0 or before is dropped, and a grid marker that would fall before 0 moves forward by whole beats, keeping its place in the bar. The plan counts them.
 
 Only the library changes, after a [snapshot](snapshots.md). The next export carries the new times to your apps.

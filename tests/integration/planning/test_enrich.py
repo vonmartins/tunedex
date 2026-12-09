@@ -13,6 +13,7 @@ from tunedex.enrich.http import TransportError
 from tunedex.enrich.service import Services
 from tunedex.model.track import Track
 from tunedex.planning import Engine, assume_yes, render_text
+from tunedex.query import Selection
 from tunedex.store import Store
 
 DFRNT = "b03469f1-8ae8-4e57-a73d-1bb81db98783"
@@ -276,6 +277,17 @@ def test_under_a_folder(world: World) -> None:
     plan = world.plan(under=elsewhere)
 
     assert [c.name for c in plan.tracks] == ["y"]
+
+
+def test_only_selected_tracks_are_looked_up(world: World) -> None:
+    chosen = world.add("dfrnt.mp3", title="x")
+    world.add("marina.mp3", title="y")
+    world.add("insiders.mp3", title="z")
+
+    plan = world.plan(selection=Selection(tracks=(str(chosen.id),)))
+
+    assert [Path(p).name for p in world.fpcalc.calls] == ["dfrnt.mp3"]
+    assert plan.title == "enrich from MusicBrainz of 1 track"
 
 
 def test_progress(world: World) -> None:

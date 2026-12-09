@@ -31,7 +31,7 @@ With `--json`, standard output stays empty and standard error holds one JSON doc
 
 | Code | When |
 |---|---|
-| `invalid_argument` | An argument has a valid form but cannot be used, such as a folder that does not exist or contradictory options. |
+| `invalid_argument` | An argument has a valid form but cannot be used, such as a folder that does not exist, contradictory options, or a field or value an edit cannot set. |
 | `not_found` | A track, snapshot or file named in the command does not exist. |
 | `needs_yes` | A command would ask for confirmation, but standard input is not a terminal. Pass `--yes`. |
 | `needs_confirmation` | `tunedex rpc`: `plan.apply` without `confirm: true`. Nothing was written. |

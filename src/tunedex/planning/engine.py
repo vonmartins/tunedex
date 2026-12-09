@@ -10,6 +10,7 @@ import hashlib
 import os
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 from send2trash import send2trash
 
@@ -19,10 +20,17 @@ from tunedex.adapters.losses import display_name
 from tunedex.adapters.pathmap import PathMapping
 from tunedex.enrich.service import Services
 from tunedex.model.library import Library
+from tunedex.model.track import Track
 from tunedex.planning.deduplicating import Decision, Group, GroupKey, find_duplicates, plan_merge
 from tunedex.planning.diff import diff_export, diff_scan
+from tunedex.planning.editing import check_edit, plan_edit
 from tunedex.planning.enriching import Steps, plan_enrich
-from tunedex.planning.errors import ApplyFailedError, PlanError, StaleTargetError
+from tunedex.planning.errors import (
+    ApplyFailedError,
+    InvalidArgumentError,
+    PlanError,
+    StaleTargetError,
+)
 from tunedex.planning.exporting import export_bases, merge_export, target_paths
 from tunedex.planning.fixing import plan_fix
 from tunedex.planning.importing import plan_import
@@ -165,16 +173,23 @@ class Engine:
             timing=imported.timing,
         )
 
-    def plan_fix(self, ruleset: RuleSet, under: str | os.PathLike[str] | None = None) -> Plan:
+    def plan_fix(
+        self,
+        ruleset: RuleSet,
+        under: str | os.PathLike[str] | None = None,
+        *,
+        selection: query.Selection | None = None,
+    ) -> Plan:
         """Plan the edits that ``ruleset``'s fixes and rules make to the library's tracks.
 
-        With ``under``, only to the tracks under that folder.
+        With ``selection`` or ``under``, only to the tracks they select.
         """
         revision = self.store.revision()
-        fixed = plan_fix(self.store, ruleset, under)
+        tracks, chosen = self._selected(selection, under)
+        fixed = plan_fix(ruleset, tracks)
         return Plan(
             target=LIBRARY_TARGET,
-            title="fix tags",
+            title=f"fix tags{_scope(chosen, len(tracks))}",
             action=LibraryAction(operations=fixed.operations, base_revision=revision),
             tracks=fixed.tracks,
             warnings=fixed.warnings,
@@ -188,23 +203,23 @@ class Engine:
         under: str | os.PathLike[str] | None = None,
         playlists: Sequence[str] = (),
         missing: bool = False,
+        selection: query.Selection | None = None,
     ) -> Plan:
         """Plan moving the cue, loop and grid times of the selected tracks by ``offset_us``.
 
-        Tracks are selected as the track list selects them; with no filter, all of them.
-        Raises ``ValueError`` for a shift of zero or of more than a second either way.
+        Tracks are selected as the track list selects them, by ``selection`` and the
+        other filters together; with no filter, all of them. Raises ``ValueError`` for a
+        shift of zero or of more than a second either way.
         """
         check_shift(offset_us)
         revision = self.store.revision()
-        library = self.store.load_library()
-        tracks = query.select(
-            self.store,
-            where=where,
-            under=under,
-            playlists=playlists,
-            missing=missing,
-            library=library,
+        chosen = dataclasses.replace(
+            (selection or query.Selection()).within(under),
+            where=(*(selection.where if selection else ()), *where),
+            playlists=(*(selection.playlists if selection else ()), *playlists),
+            missing=missing or (selection is not None and selection.missing),
         )
+        tracks = query.select_tracks(self.store, chosen, library=self.store.load_library())
         shifted = plan_shift(tracks, offset_us)
         return Plan(
             target=LIBRARY_TARGET,
@@ -212,6 +227,34 @@ class Engine:
             action=LibraryAction(operations=shifted.operations, base_revision=revision),
             tracks=shifted.tracks,
             warnings=shifted.warnings,
+        )
+
+    def plan_edit(
+        self,
+        selection: query.Selection,
+        values: Mapping[str, Any] | None = None,
+        *,
+        add_tags: Sequence[str] = (),
+        remove_tags: Sequence[str] = (),
+    ) -> Plan:
+        """Plan setting ``values`` and adding and removing tags on the selected tracks.
+
+        The same values go to every track; ``None`` clears a field. An empty
+        ``selection``, a field that cannot be edited, a value it does not take or an
+        edit that changes nothing raises ``InvalidArgumentError`` naming the problem.
+        Only the library changes, never the audio files.
+        """
+        edit = check_edit(values or {}, add_tags, remove_tags)
+        if selection.empty:
+            raise InvalidArgumentError("choose the tracks to edit; an edit never covers them all")
+        revision = self.store.revision()
+        tracks, _chosen = self._selected(selection, None)
+        edited = plan_edit(edit, tracks)
+        return Plan(
+            target=LIBRARY_TARGET,
+            title=f"edit {len(tracks)} track" + ("" if len(tracks) == 1 else "s"),
+            action=LibraryAction(operations=edited.operations, base_revision=revision),
+            tracks=edited.tracks,
         )
 
     def find_duplicates(self, under: str | os.PathLike[str] | None = None) -> tuple[Group, ...]:
@@ -265,18 +308,25 @@ class Engine:
         services: Services,
         *,
         under: str | os.PathLike[str] | None = None,
+        selection: query.Selection | None = None,
         steps: Steps | None = None,
     ) -> Plan:
         """Plan tags from MusicBrainz for the tracks AcoustID recognizes by their sound.
 
-        This is the only plan that uses the network, through ``services``.
+        With ``selection`` or ``under``, only for the tracks they select. This is the
+        only plan that uses the network, through ``services``.
         """
         revision = self.store.revision()
-        folder = None if under is None else Path(under).absolute()
-        enriched = plan_enrich(self.store, services, under=folder, now=self._clock(), steps=steps)
+        tracks, chosen = self._selected(selection, under)
+        enriched = plan_enrich(self.store, services, tracks, now=self._clock(), steps=steps)
+        title = (
+            f"enrich {chosen.under}"
+            if chosen.only_under
+            else f"enrich from MusicBrainz{_scope(chosen, len(tracks))}"
+        )
         return Plan(
             target=LIBRARY_TARGET,
-            title="enrich from MusicBrainz" if folder is None else f"enrich {folder}",
+            title=title,
             action=LibraryAction(operations=enriched.operations, base_revision=revision),
             tracks=enriched.tracks,
             conflicts=enriched.conflicts,
@@ -358,18 +408,23 @@ class Engine:
             timing=TimingReport.of(write_plan.timing.values()),
         )
 
-    def plan_write_tags(self, under: str | os.PathLike[str] | None = None) -> Plan:
+    def plan_write_tags(
+        self,
+        under: str | os.PathLike[str] | None = None,
+        *,
+        selection: query.Selection | None = None,
+    ) -> Plan:
         """Plan writing the library's values into the tags of the tracks' files.
 
-        With ``under``, only of the tracks under that folder. Files changed since the
-        last scan, missing files and formats that are not written are skipped.
+        With ``selection`` or ``under``, only of the tracks they select. Files changed
+        since the last scan, missing files and formats that are not written are skipped.
         """
         revision = self.store.revision()
-        folder = None if under is None else Path(under).absolute()
-        written = plan_write_tags(self.store, folder)
+        tracks, chosen = self._selected(selection, under)
+        written = plan_write_tags(self.store, tracks)
         return Plan(
             target=TAGS_TARGET,
-            title="write tags" if folder is None else f"write tags under {folder}",
+            title=f"write tags{_scope(chosen, len(tracks))}",
             action=TagWriteAction(files=written.files, base_revision=revision),
             tags=written.changes,
             warnings=written.warnings,
@@ -379,10 +434,12 @@ class Engine:
         self,
         pattern: Pattern | str | None = None,
         under: str | os.PathLike[str] | None = None,
+        *,
+        selection: query.Selection | None = None,
     ) -> Plan:
         """Plan renaming the tracks' files from ``pattern``, by default ``{artist} - {title}``.
 
-        With ``under``, only the files of the tracks under that folder. Files keep their
+        With ``selection`` or ``under``, only the files of the tracks they select. Files keep their
         folder and extension; names already taken are skipped, never overwritten.
         """
         try:
@@ -394,16 +451,26 @@ class Engine:
         except PatternError as error:
             raise PlanError(str(error)) from None
         revision = self.store.revision()
-        folder = None if under is None else Path(under).absolute()
-        renamed = plan_renames(self.store, chosen, folder)
-        where = "" if folder is None else f" under {folder}"
+        tracks, selected = self._selected(selection, under)
+        renamed = plan_renames(self.store, chosen, tracks)
         return Plan(
             target=RENAMES_TARGET,
-            title=f"rename files{where} to {chosen.text}",
+            title=f"rename files{_scope(selected, len(tracks))} to {chosen.text}",
             action=RenameAction(renames=renamed.renames, base_revision=revision),
             tracks=renamed.changes,
             warnings=renamed.warnings,
         )
+
+    def _selected(
+        self, selection: query.Selection | None, under: str | os.PathLike[str] | None
+    ) -> tuple[list[Track], query.Selection]:
+        """The tracks ``selection`` and ``under`` select together, and that selection."""
+        folder = None if under is None else Path(under).absolute()
+        chosen = (selection or query.Selection()).within(folder)
+        if chosen.under is not None:
+            chosen = dataclasses.replace(chosen, under=Path(chosen.under).absolute())
+        library = None if chosen.only_under or chosen.empty else self.store.load_library()
+        return query.select_tracks(self.store, chosen, library=library), chosen
 
     def _read_target(
         self, adapter: Adapter, location: Path, path_mapping: PathMapping
@@ -679,3 +746,12 @@ def _check_unchanged(path: Path, base_sha256: str | None) -> None:
         raise StaleTargetError(f"{path} was deleted since the plan was made") from None
     if current != base_sha256:
         raise StaleTargetError(f"{path} changed since the plan was made")
+
+
+def _scope(selection: query.Selection, count: int) -> str:
+    """How a plan's title names what it covers: nothing for every track."""
+    if selection.empty:
+        return ""
+    if selection.only_under:
+        return f" under {selection.under}"
+    return f" of {count} track" if count == 1 else f" of {count} tracks"

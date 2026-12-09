@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.edit.result.json",
+  "title": "Plan editing the selected tracks by hand (tunedex edit): the same values on every track. Needs at least one filter, and changes only the library.",
+  "$ref": "defs.json#/$defs/planned"
+}

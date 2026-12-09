@@ -38,6 +38,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `library.tracks` takes the same new filters and sort, returns the total length of the
   selection (`duration_us`), and each track says whether its file is on this computer
   (`present`).
+- `fix`, `enrich`, `write-tags`, `rename` and `shift` choose their tracks with every
+  filter of `tunedex list`, and all of them take `--track` (an id or a file path) to act
+  on chosen tracks only. `--under` still works, and without filters a plan still covers
+  every track. Apps send the same filters, including `tracks`, to the matching `plan.*`
+  methods and to `library.tracks`.
+- `tunedex edit` sets fields (`--set FIELD=VALUE`, `--clear FIELD`) and adds or removes
+  tags on the chosen tracks, the same on every track. Keys are read in Open Key or
+  musical notation, and a value a field does not take stops the edit. It needs a
+  selection and changes only the library. Apps use `plan.edit` (protocol 1.5.0). See the
+  [editing guide](docs/guides/edit.md).
 - Undo for apps: `library.snapshots` lists the snapshots, and `plan.restore` plans
   restoring one, applied with `plan.apply` like any plan. The restore takes a
   `pre-restore` snapshot first, so it can be undone too.

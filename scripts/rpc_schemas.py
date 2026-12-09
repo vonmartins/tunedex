@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from tunedex.planning.editing import EDITABLE_FIELDS
 from tunedex.timing.table import Reason
 
 Schema = dict[str, Any]
@@ -82,6 +83,59 @@ def under(text: str = "Only the tracks under this folder.") -> Schema:
 
 def track_ref(text: str = "The track's id or the path of its file.") -> Schema:
     return described(STRING, text, minLength=1)
+
+
+def selection() -> Schema:
+    """The track filters of library.tracks and the track plans, all of which must hold."""
+    return {
+        "tracks": described(
+            array(track_ref()),
+            "Only these tracks, by id or by the path of the file. Not empty.",
+            minItems=1,
+        ),
+        "where": described(
+            array(STRING),
+            'Where expressions that must all hold, such as "bpm>=125".',
+        ),
+        "any": described(
+            array(STRING),
+            'Where expressions of which at least one must hold, such as "artist=".',
+        ),
+        "search": described(
+            STRING,
+            "Words that must each be in the title, artist, album, remixer, label,"
+            " comment or file name, ignoring case and accents.",
+        ),
+        "under": under("Only tracks under this folder."),
+        "playlists": described(
+            array(STRING),
+            'Only tracks of these playlists or folders, by path such as "Sets/Friday".',
+        ),
+        "sources": described(
+            array(STRING),
+            "Only tracks linked to these sources, by name such as"
+            ' "mixxx-1a2b3c4d5e6f" or by kind such as "mixxx".',
+        ),
+        "missing": described(BOOLEAN, "Only tracks whose file is not on this computer."),
+    }
+
+
+def edit_values() -> Schema:
+    """The fields an edit can set, each typed as in a track; null clears it."""
+    # type lists rather than anyOf: the server checks params with type, not anyOf.
+    kinds: dict[str, Schema] = {}
+    for name in EDITABLE_FIELDS:
+        if name in INTEGER_FIELDS:
+            kinds[name] = {"type": ["integer", "null"]}
+        elif name == "bpm":
+            kinds[name] = {"type": ["number", "null"]}
+        else:
+            kinds[name] = {"type": ["string", "null"]}
+    kinds["key"] = described(
+        kinds["key"], 'A key in Open Key or musical notation, such as "1m" or "Am".'
+    )
+    kinds["color"] = described(kinds["color"], 'A color such as "#FF0000".')
+    return params(kinds)
 
 
 # Shared types
@@ -574,32 +628,7 @@ def _read_methods() -> dict[str, Method]:
         "library.tracks": (
             params(
                 {
-                    "where": described(
-                        array(STRING),
-                        'Where expressions that must all hold, such as "bpm>=125".',
-                    ),
-                    "any": described(
-                        array(STRING),
-                        'Where expressions of which at least one must hold, such as "artist=".',
-                    ),
-                    "search": described(
-                        STRING,
-                        "Words that must each be in the title, artist, album, remixer, label,"
-                        " comment or file name, ignoring case and accents.",
-                    ),
-                    "under": under("Only tracks under this folder."),
-                    "playlists": described(
-                        array(STRING),
-                        'Only tracks of these playlists or folders, by path such as "Sets/Friday".',
-                    ),
-                    "sources": described(
-                        array(STRING),
-                        "Only tracks linked to these sources, by name such as"
-                        ' "mixxx-1a2b3c4d5e6f" or by kind such as "mixxx".',
-                    ),
-                    "missing": described(
-                        BOOLEAN, "Only tracks whose file is not on this computer."
-                    ),
+                    **selection(),
                     "sort": described(
                         params(
                             {
@@ -730,10 +759,11 @@ def _plan_methods() -> dict[str, Method]:
                         "A rules file. Default: rules.yaml in the home, else the bundled fixes.",
                     ),
                     "only": described(array(STRING), "Only these fix or rule ids."),
-                    "under": under(),
+                    **selection(),
                 }
             ),
-            "Plan cleaning tags with fixes and rules (tunedex fix).",
+            "Plan cleaning tags with fixes and rules (tunedex fix); with no filter, of every"
+            " track.",
         ),
         "plan.shift": (
             params(
@@ -745,18 +775,7 @@ def _plan_methods() -> dict[str, Method]:
                         minimum=-1000,
                         maximum=1000,
                     ),
-                    "where": described(
-                        array(STRING),
-                        'Where expressions that must all hold, such as "artist=Rødhåd".',
-                    ),
-                    "under": under("Only tracks under this folder."),
-                    "playlists": described(
-                        array(STRING),
-                        'Only tracks of these playlists or folders, by path such as "Sets/Friday".',
-                    ),
-                    "missing": described(
-                        BOOLEAN, "Only tracks whose file is not on this computer."
-                    ),
+                    **selection(),
                 },
                 ("ms",),
             ),
@@ -787,11 +806,12 @@ def _plan_methods() -> dict[str, Method]:
         "plan.enrich": (
             params(
                 {
-                    "under": under(),
+                    **selection(),
                     "refresh": described(BOOLEAN, "Ask the services again, ignoring the cache."),
                 }
             ),
-            "Plan tags from MusicBrainz (tunedex enrich). Uses the network.",
+            "Plan tags from MusicBrainz (tunedex enrich); with no filter, for every track."
+            " Uses the network.",
         ),
         "plan.export": (
             params(
@@ -815,8 +835,9 @@ def _plan_methods() -> dict[str, Method]:
             "Plan writing the library to another app (tunedex export).",
         ),
         "plan.write_tags": (
-            params({"under": under()}),
-            "Plan writing the library's tags into the audio files (tunedex write-tags).",
+            params(selection()),
+            "Plan writing the library's tags into the audio files (tunedex write-tags); with"
+            " no filter, of every track.",
         ),
         "plan.rename": (
             params(
@@ -826,10 +847,31 @@ def _plan_methods() -> dict[str, Method]:
                         "A file name pattern. Default: the rules file's,"
                         ' else "{artist} - {title}".',
                     ),
-                    "under": under(),
+                    **selection(),
                 }
             ),
-            "Plan renaming files from their tags (tunedex rename).",
+            "Plan renaming files from their tags (tunedex rename); with no filter, of every track.",
+        ),
+        "plan.edit": (
+            params(
+                {
+                    **selection(),
+                    "set": described(
+                        edit_values(),
+                        "The fields to set on every selected track; null clears a field.",
+                    ),
+                    "add_tags": described(
+                        array(described(STRING, "A tag.", minLength=1)),
+                        "Tags to add to every selected track that lacks them.",
+                    ),
+                    "remove_tags": described(
+                        array(described(STRING, "A tag.", minLength=1)),
+                        "Tags to remove from every selected track that has them.",
+                    ),
+                }
+            ),
+            "Plan editing the selected tracks by hand (tunedex edit): the same values on"
+            " every track. Needs at least one filter, and changes only the library.",
         ),
     }
     methods = {name: (schema, ref("planned"), title) for name, (schema, title) in planned.items()}

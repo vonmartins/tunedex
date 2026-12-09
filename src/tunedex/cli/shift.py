@@ -5,8 +5,7 @@ from typing import Annotated
 
 import typer
 
-from tunedex import query
-from tunedex.cli import _options, _paths
+from tunedex.cli import _options
 from tunedex.cli._flow import fail, reported_errors, run
 from tunedex.planning.shifting import MAX_SHIFT_US
 
@@ -25,9 +24,13 @@ def shift(
             show_default=False,
         ),
     ],
+    track: _options.Tracks = None,
     where: _options.Where = None,
+    any_of: _options.AnyOf = None,
+    search: _options.Search = None,
     under: _options.Under = None,
     playlist: _options.Playlists = None,
+    source: _options.Sources = None,
     missing: _options.Missing = False,
     apply: _options.Apply = False,
     yes: _options.Yes = False,
@@ -44,17 +47,19 @@ def shift(
     """
     with reported_errors(as_json):
         offset_us = parse_ms(ms)
-        folder = _paths.optional_folder(under)
-        conditions = [query.parse_where(text) for text in where or ()]
+        selected = _options.selection(
+            tracks=track,
+            where=where,
+            any_of=any_of,
+            search=search,
+            under=under,
+            playlists=playlist,
+            sources=source,
+            missing=missing,
+        )
     run(
         ctx,
-        lambda engine: engine.plan_shift(
-            offset_us,
-            where=conditions,
-            under=folder,
-            playlists=playlist or (),
-            missing=missing,
-        ),
+        lambda engine: engine.plan_shift(offset_us, selection=selected),
         apply=apply,
         yes=yes,
         as_json=as_json,

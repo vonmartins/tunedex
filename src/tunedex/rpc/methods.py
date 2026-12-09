@@ -3,6 +3,7 @@
 import contextlib
 import decimal
 import threading
+import uuid
 from collections.abc import Callable, Generator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -66,6 +67,30 @@ def _folder(text: str) -> Path:
 def _optional_folder(params: Params, name: str) -> Path | None:
     value = params.get(name)
     return None if value is None else _folder(value)
+
+
+def _track_ref(text: str) -> str:
+    """A track id as given, or a file path read as the command line reads it."""
+    try:
+        uuid.UUID(text)
+    except ValueError:
+        return str(_file(text))
+    return text
+
+
+def _selection(params: Params) -> query.Selection:
+    """The track filters in ``params``, as ``library.tracks`` and the track plans take them."""
+    tracks: list[str] | None = params.get("tracks")
+    return query.Selection(
+        tracks=None if tracks is None else tuple(_track_ref(ref) for ref in tracks),
+        where=tuple(query.parse_where(text) for text in params.get("where", [])),
+        any_of=tuple(query.parse_where(text) for text in params.get("any", [])),
+        search=params.get("search"),
+        under=_optional_folder(params, "under"),
+        playlists=tuple(params.get("playlists", [])),
+        sources=tuple(params.get("sources", [])),
+        missing=params.get("missing", False),
+    )
 
 
 # Reads
@@ -176,15 +201,17 @@ def library_playlists(reader: Reader, params: Params) -> JSONValue:
 def library_tracks(reader: Reader, params: Params) -> JSONValue:
     sort = params.get("sort")
     offset: int = params.get("offset", 0)
+    chosen = _selection(params)
     page = query.select_page(
         reader.store(),
-        where=[query.parse_where(text) for text in params.get("where", [])],
-        any_of=[query.parse_where(text) for text in params.get("any", [])],
-        search=params.get("search"),
-        under=_optional_folder(params, "under"),
-        playlists=params.get("playlists", []),
-        sources=params.get("sources", []),
-        missing=params.get("missing", False),
+        tracks=chosen.tracks,
+        where=chosen.where,
+        any_of=chosen.any_of,
+        search=chosen.search,
+        under=chosen.under,
+        playlists=chosen.playlists,
+        sources=chosen.sources,
+        missing=chosen.missing,
         sort=None if sort is None else query.Sort(sort["field"], sort.get("descending", False)),
         offset=offset,
         limit=params.get("limit", DEFAULT_LIMIT),
@@ -329,7 +356,7 @@ def plan_import(work: Work, params: Params) -> JSONValue:
 
 
 def plan_fix(work: Work, params: Params) -> JSONValue:
-    folder = _optional_folder(params, "under")
+    selection = _selection(params)
     rules: str | None = params.get("rules")
     path = _file(rules) if rules else work.home.rules_file
     chosen = rulesets.load(path) if rules or path.exists() else rulesets.defaults()
@@ -337,23 +364,14 @@ def plan_fix(work: Work, params: Params) -> JSONValue:
     if only:
         chosen = chosen.only(name.strip() for value in only for name in value.split(","))
     with work.engine() as engine:
-        return work.keep(engine.plan_fix(chosen, under=folder))
+        return work.keep(engine.plan_fix(chosen, selection=selection))
 
 
 def plan_shift(work: Work, params: Params) -> JSONValue:
     offset_us = _shift_us(params["ms"])
-    folder = _optional_folder(params, "under")
-    where = [query.parse_where(text) for text in params.get("where", [])]
+    selection = _selection(params)
     with work.engine() as engine:
-        return work.keep(
-            engine.plan_shift(
-                offset_us,
-                where=where,
-                under=folder,
-                playlists=params.get("playlists", []),
-                missing=params.get("missing", False),
-            )
-        )
+        return work.keep(engine.plan_shift(offset_us, selection=selection))
 
 
 def _shift_us(ms: float) -> int:
@@ -408,14 +426,15 @@ def plan_relocate(work: Work, params: Params) -> JSONValue:
 
 
 def plan_enrich(work: Work, params: Params) -> JSONValue:
-    folder = _optional_folder(params, "under")
+    selection = _selection(params)
     # A home without a library has nothing to enrich: do not create one for the cache.
     cache_path = work.home.cache_file if work.home.exists else None
     with (
         Cache(cache_path, refresh=params.get("refresh", False)) as cache,
         work.engine() as engine,
     ):
-        return work.keep(engine.plan_enrich(work.services(cache), under=folder, steps=work.steps))
+        plan = engine.plan_enrich(work.services(cache), selection=selection, steps=work.steps)
+        return work.keep(plan)
 
 
 def plan_export(work: Work, params: Params) -> JSONValue:
@@ -440,16 +459,28 @@ def plan_export(work: Work, params: Params) -> JSONValue:
 
 
 def plan_write_tags(work: Work, params: Params) -> JSONValue:
-    folder = _optional_folder(params, "under")
+    selection = _selection(params)
     with work.engine() as engine:
-        return work.keep(engine.plan_write_tags(under=folder))
+        return work.keep(engine.plan_write_tags(selection=selection))
 
 
 def plan_rename(work: Work, params: Params) -> JSONValue:
-    folder = _optional_folder(params, "under")
+    selection = _selection(params)
     chosen = _pattern(work.home, params.get("pattern"))
     with work.engine() as engine:
-        return work.keep(engine.plan_rename(chosen, under=folder))
+        return work.keep(engine.plan_rename(chosen, selection=selection))
+
+
+def plan_edit(work: Work, params: Params) -> JSONValue:
+    selection = _selection(params)
+    with work.engine() as engine:
+        plan = engine.plan_edit(
+            selection,
+            params.get("set", {}),
+            add_tags=params.get("add_tags", []),
+            remove_tags=params.get("remove_tags", []),
+        )
+        return work.keep(plan)
 
 
 def _pattern(home: Home, pattern: str | None) -> Pattern:
@@ -537,6 +568,7 @@ WORK: dict[str, Callable[[Work, Params], JSONValue]] = {
     "plan.export": plan_export,
     "plan.write_tags": plan_write_tags,
     "plan.rename": plan_rename,
+    "plan.edit": plan_edit,
     "plan.restore": plan_restore,
     "plan.apply": plan_apply,
     "track.waveform": track_waveform,

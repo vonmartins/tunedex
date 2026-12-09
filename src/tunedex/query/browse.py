@@ -1,5 +1,6 @@
 """Read-only views of the library: track selections, one track, the status, the playlists."""
 
+import dataclasses
 import os
 import uuid
 from collections.abc import Callable, Iterable, Sequence
@@ -14,6 +15,7 @@ from tunedex.model.paths import normalize_path
 from tunedex.model.playlist import Folder, Playlist, Smartlist
 from tunedex.model.track import Track
 from tunedex.planning.deduplicating import find_duplicates
+from tunedex.planning.errors import InvalidArgumentError
 from tunedex.planning.model import NodeKind
 from tunedex.planning.selection import resolve_paths
 from tunedex.planning.tree import kind_of, show_path, walk
@@ -52,9 +54,71 @@ class TrackPage:
     """The summed length of the whole selection; tracks without a length count as 0."""
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Selection:
+    """Which tracks an operation covers: the filters of ``select``, all of which must hold."""
+
+    tracks: tuple[str, ...] | None = None
+    """Track ids or paths; ``None`` for no such filter."""
+    where: tuple[Condition, ...] = ()
+    any_of: tuple[Condition, ...] = ()
+    search: str | None = None
+    under: str | os.PathLike[str] | None = None
+    playlists: tuple[str, ...] = ()
+    sources: tuple[str, ...] = ()
+    missing: bool = False
+
+    @property
+    def empty(self) -> bool:
+        """Whether no filter is given, so that every track is selected."""
+        return (
+            self.tracks is None
+            and not self.where
+            and not self.any_of
+            and not self.search
+            and self.under is None
+            and not self.playlists
+            and not self.sources
+            and not self.missing
+        )
+
+    @property
+    def only_under(self) -> bool:
+        """Whether the folder is the only filter given."""
+        return self.under is not None and dataclasses.replace(self, under=None).empty
+
+    def within(self, under: str | os.PathLike[str] | None) -> "Selection":
+        """This selection also limited to the tracks under ``under``, when given."""
+        if under is None:
+            return self
+        if self.under is not None and Path(self.under) != Path(under):
+            raise InvalidArgumentError("give the folder of a selection once")
+        return dataclasses.replace(self, under=under)
+
+
+def select_tracks(
+    store: Store, selection: Selection | None = None, *, library: Library | None = None
+) -> list[Track]:
+    """The tracks ``selection`` keeps, in ``select``'s order; every track without one."""
+    chosen = selection or Selection()
+    return select(
+        store,
+        tracks=chosen.tracks,
+        where=chosen.where,
+        any_of=chosen.any_of,
+        search=chosen.search,
+        under=chosen.under,
+        playlists=chosen.playlists,
+        sources=chosen.sources,
+        missing=chosen.missing,
+        library=library,
+    )
+
+
 def select(
     store: Store,
     *,
+    tracks: Sequence[str] | None = None,
     where: Sequence[Condition] = (),
     any_of: Sequence[Condition] = (),
     search: str | None = None,
@@ -67,6 +131,8 @@ def select(
 ) -> list[Track]:
     """The tracks every given filter keeps, by artist, title and path, ignoring case.
 
+    ``tracks`` are track ids or paths; one that no track has raises ``NotFoundError``
+    naming it, and an empty list raises ``InvalidArgumentError``.
     ``where`` conditions must all hold and, when given, at least one of ``any_of``.
     ``search`` keeps tracks holding each of its words in a searched field (see
     ``tunedex.query.search``). ``playlists`` are paths such as ``Sets/Friday``; a folder
@@ -88,38 +154,42 @@ def select(
         order = _positions(library, playlists)
     elif sort is not None:
         value_of = _sort_value(sort.field)
+    named = None if tracks is None else _named_tracks(store, tracks)
     matches = search_matcher(search or "")
     linked = _source_tracks(store, sources) if sources else None
+    selected: list[Track]
     if library is not None:
-        tracks = list(library.tracks.values())
+        selected = list(library.tracks.values())
         if under is not None:
             prefix = normalize_path(os.fspath(under)).rstrip("/") + "/"
-            tracks = [t for t in tracks if t.path.startswith(prefix)]
+            selected = [t for t in selected if t.path.startswith(prefix)]
     elif under is None:
-        tracks = store.list_tracks()
+        selected = store.list_tracks()
     else:
-        tracks = store.list_tracks_under(os.fspath(under))
+        selected = store.list_tracks_under(os.fspath(under))
+    if named is not None:
+        selected = [t for t in selected if t.id in named]
     if playlists:
         library = library or store.load_library()
         wanted = in_playlists(library, playlists)
-        tracks = [t for t in tracks if t.id in wanted]
+        selected = [t for t in selected if t.id in wanted]
     if linked is not None:
-        tracks = [t for t in tracks if t.id in linked]
-    tracks = [t for t in tracks if all(c.holds(t) for c in where)]
+        selected = [t for t in selected if t.id in linked]
+    selected = [t for t in selected if all(c.holds(t) for c in where)]
     if any_of:
-        tracks = [t for t in tracks if any(c.holds(t) for c in any_of)]
+        selected = [t for t in selected if any(c.holds(t) for c in any_of)]
     if matches is not None:
-        tracks = [t for t in tracks if matches(t)]
+        selected = [t for t in selected if matches(t)]
     if missing:
-        tracks = [t for t in tracks if not present(t)]
-    tracks.sort(key=_order)
+        selected = [t for t in selected if not present(t)]
+    selected.sort(key=_order)
     if sort is not None and order is not None:
         positions = order
-        tracks.sort(key=lambda t: positions[t.id], reverse=sort.descending)
-        return tracks
+        selected.sort(key=lambda t: positions[t.id], reverse=sort.descending)
+        return selected
     if sort is None or value_of is None:
-        return tracks
-    values = [(value_of(t), t) for t in tracks]
+        return selected
+    values = [(value_of(t), t) for t in selected]
     valued = [(v, t) for v, t in values if v is not None]
     # Python's sort is stable, also in reverse: ties keep the default order.
     valued.sort(key=lambda pair: pair[0], reverse=sort.descending)
@@ -129,6 +199,7 @@ def select(
 def select_page(
     store: Store,
     *,
+    tracks: Sequence[str] | None = None,
     where: Sequence[Condition] = (),
     any_of: Sequence[Condition] = (),
     search: str | None = None,
@@ -150,8 +221,9 @@ def select_page(
         raise ValueError(f"offset must be 0 or more, got {offset}")
     if limit is not None and limit < 1:
         raise ValueError(f"limit must be 1 or more, got {limit}")
-    tracks = select(
+    chosen = select(
         store,
+        tracks=tracks,
         where=where,
         any_of=any_of,
         search=search,
@@ -163,8 +235,15 @@ def select_page(
         library=library,
     )
     end = None if limit is None else offset + limit
-    duration = sum(t.duration_us or 0 for t in tracks)
-    return TrackPage(tuple(tracks[offset:end]), len(tracks), duration)
+    duration = sum(t.duration_us or 0 for t in chosen)
+    return TrackPage(tuple(chosen[offset:end]), len(chosen), duration)
+
+
+def _named_tracks(store: Store, refs: Sequence[str]) -> set[TrackId]:
+    """The ids of the tracks whose id or path is each of ``refs``."""
+    if not refs:
+        raise InvalidArgumentError("the list of tracks is empty; leave it out for every track")
+    return {find_track(store, ref).id for ref in refs}
 
 
 def _source_tracks(store: Store, names: Sequence[str]) -> set[TrackId]:

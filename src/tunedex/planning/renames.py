@@ -8,7 +8,7 @@ macOS and Windows do.
 import os
 import unicodedata
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,11 +41,8 @@ class _Candidate:
     new: Path
 
 
-def plan_renames(
-    store: Store, pattern: Pattern, under: str | os.PathLike[str] | None = None
-) -> RenamePlan:
-    """The renames ``pattern`` gives every track's file, or those under ``under``."""
-    listed = store.list_tracks() if under is None else store.list_tracks_under(os.fspath(under))
+def plan_renames(store: Store, pattern: Pattern, listed: Iterable[Track]) -> RenamePlan:
+    """The renames ``pattern`` gives the files of the ``listed`` tracks."""
     warnings: list[str] = []
     candidates: list[_Candidate] = []
     for track in sorted(listed, key=lambda t: t.path):

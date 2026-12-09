@@ -6,8 +6,12 @@
 tunedex fix                                       # show what would change
 tunedex fix --apply
 tunedex fix --only remove_urls,extract_featured   # only some fixes
-tunedex fix --under ~/Music/New                   # only some tracks
+tunedex fix --under ~/Music/New                   # only the tracks under a folder
+tunedex fix --playlist Inbox --where "genre="     # or any filter of tunedex list
+tunedex fix --track ~/Music/dl/a.mp3              # or chosen tracks
 ```
+
+`fix`, `enrich`, `write-tags`, `rename`, `shift` and `edit` choose their tracks with the same options as `tunedex list`: `--track` (an id or a file path), `--where`, `--any`, `--search`, `--under`, `--playlist`, `--source` and `--missing`. Each one may be repeated where it makes sense, and all of them must hold.
 
 Every change in the plan says which fix or rule made it:
 

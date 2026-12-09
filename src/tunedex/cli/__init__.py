@@ -13,6 +13,7 @@ import typer
 from tunedex.cli import _console, export, imports, snapshot
 from tunedex.cli.browse import list_tracks, playlists, show
 from tunedex.cli.dupes import dupes
+from tunedex.cli.edit import edit
 from tunedex.cli.enrich import enrich
 from tunedex.cli.fix import fix
 from tunedex.cli.relocate import relocate
@@ -51,6 +52,7 @@ app.command(rich_help_panel=LIBRARY)(playlists)
 app.command(rich_help_panel=LIBRARY)(scan)
 app.command(rich_help_panel=LIBRARY)(relocate)
 app.command(rich_help_panel=LIBRARY, context_settings=SHIFT_CONTEXT)(shift)
+app.command(rich_help_panel=TAGS)(edit)
 app.command(rich_help_panel=TAGS)(fix)
 app.command(rich_help_panel=TAGS)(enrich)
 app.command(rich_help_panel=TAGS)(dupes)

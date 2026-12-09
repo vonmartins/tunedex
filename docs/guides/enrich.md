@@ -5,6 +5,7 @@
 ```sh
 tunedex enrich                              # show what would change
 tunedex enrich --under ~/Music/New --apply
+tunedex enrich --playlist Inbox --where "genre="   # or any filter of tunedex list
 ```
 
 It needs `fpcalc`; see [install](../install.md#optional-fpcalc-for-enrich).

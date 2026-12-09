@@ -2,7 +2,7 @@
 
 The methods and notifications of
 [`tunedex rpc`](../guides/from-another-program.md#with-tunedex-rpc),
-protocol version **1.4.0**. This page is generated from the JSON Schemas
+protocol version **1.5.0**. This page is generated from the JSON Schemas
 that ship with tunedex; `rpc.schema` returns the same schemas. Every request may also
 fail with the protocol's own errors: parse error, invalid request, method not found,
 invalid params, handshake required and internal error (see
@@ -143,6 +143,7 @@ A page of tracks, filtered and sorted.
 
 | Name | Type | Required | Meaning |
 |---|---|---|---|
+| `tracks` | array of string | no | Only these tracks, by id or by the path of the file. Not empty. |
 | `where` | array of string | no | Where expressions that must all hold, such as "bpm>=125". |
 | `any` | array of string | no | Where expressions of which at least one must hold, such as "artist=". |
 | `search` | string | no | Words that must each be in the title, artist, album, remixer, label, comment or file name, ignoring case and accents. |
@@ -170,7 +171,7 @@ With these fields too:
 | `duration_us` | integer | yes | The summed length of the selected tracks before paging, in microseconds; tracks of unknown length count as 0. |
 | `offset` | integer | yes | The page's offset, as asked. |
 
-**Errors:** operation failed (`-32001`) with `not_found`, `invalid_rule` or `unknown_playlist`.
+**Errors:** operation failed (`-32001`) with `not_found` (such as an unknown track in `tracks`), `invalid_rule` or `unknown_playlist`.
 
 **Example**
 
@@ -344,7 +345,7 @@ A `planned` (see [Shared types](#shared-types)).
 
 ### `plan.fix`
 
-Plan cleaning tags with fixes and rules (tunedex fix).
+Plan cleaning tags with fixes and rules (tunedex fix); with no filter, of every track.
 
 **Parameters**
 
@@ -352,7 +353,14 @@ Plan cleaning tags with fixes and rules (tunedex fix).
 |---|---|---|---|
 | `rules` | string | no | A rules file. Default: rules.yaml in the home, else the bundled fixes. |
 | `only` | array of string | no | Only these fix or rule ids. |
-| `under` | string | no | Only the tracks under this folder. |
+| `tracks` | array of string | no | Only these tracks, by id or by the path of the file. Not empty. |
+| `where` | array of string | no | Where expressions that must all hold, such as "bpm>=125". |
+| `any` | array of string | no | Where expressions of which at least one must hold, such as "artist=". |
+| `search` | string | no | Words that must each be in the title, artist, album, remixer, label, comment or file name, ignoring case and accents. |
+| `under` | string | no | Only tracks under this folder. |
+| `playlists` | array of string | no | Only tracks of these playlists or folders, by path such as "Sets/Friday". |
+| `sources` | array of string | no | Only tracks linked to these sources, by name such as "mixxx-1a2b3c4d5e6f" or by kind such as "mixxx". |
+| `missing` | boolean | no | Only tracks whose file is not on this computer. |
 
 **Result**
 
@@ -363,7 +371,7 @@ A `planned` (see [Shared types](#shared-types)).
 **Example**
 
 ```json
-{"jsonrpc": "2.0", "id": 1, "method": "plan.fix", "params": {"only": ["remove_urls"]}}
+{"jsonrpc": "2.0", "id": 1, "method": "plan.fix", "params": {"only": ["remove_urls"], "playlists": ["Inbox"]}}
 ```
 
 ### `plan.merge`
@@ -401,9 +409,13 @@ Plan moving the cue, loop and grid times of the selected tracks; with no filter,
 | Name | Type | Required | Meaning |
 |---|---|---|---|
 | `ms` | number (at least -1000, at most 1000) | yes | Milliseconds to move the times by: positive is later, negative earlier. Up to three decimals, and not zero. |
-| `where` | array of string | no | Where expressions that must all hold, such as "artist=Rødhåd". |
+| `tracks` | array of string | no | Only these tracks, by id or by the path of the file. Not empty. |
+| `where` | array of string | no | Where expressions that must all hold, such as "bpm>=125". |
+| `any` | array of string | no | Where expressions of which at least one must hold, such as "artist=". |
+| `search` | string | no | Words that must each be in the title, artist, album, remixer, label, comment or file name, ignoring case and accents. |
 | `under` | string | no | Only tracks under this folder. |
 | `playlists` | array of string | no | Only tracks of these playlists or folders, by path such as "Sets/Friday". |
+| `sources` | array of string | no | Only tracks linked to these sources, by name such as "mixxx-1a2b3c4d5e6f" or by kind such as "mixxx". |
 | `missing` | boolean | no | Only tracks whose file is not on this computer. |
 
 **Result**
@@ -442,13 +454,20 @@ A `planned` (see [Shared types](#shared-types)).
 
 ### `plan.enrich`
 
-Plan tags from MusicBrainz (tunedex enrich). Uses the network.
+Plan tags from MusicBrainz (tunedex enrich); with no filter, for every track. Uses the network.
 
 **Parameters**
 
 | Name | Type | Required | Meaning |
 |---|---|---|---|
-| `under` | string | no | Only the tracks under this folder. |
+| `tracks` | array of string | no | Only these tracks, by id or by the path of the file. Not empty. |
+| `where` | array of string | no | Where expressions that must all hold, such as "bpm>=125". |
+| `any` | array of string | no | Where expressions of which at least one must hold, such as "artist=". |
+| `search` | string | no | Words that must each be in the title, artist, album, remixer, label, comment or file name, ignoring case and accents. |
+| `under` | string | no | Only tracks under this folder. |
+| `playlists` | array of string | no | Only tracks of these playlists or folders, by path such as "Sets/Friday". |
+| `sources` | array of string | no | Only tracks linked to these sources, by name such as "mixxx-1a2b3c4d5e6f" or by kind such as "mixxx". |
+| `missing` | boolean | no | Only tracks whose file is not on this computer. |
 | `refresh` | boolean | no | Ask the services again, ignoring the cache. |
 
 **Result**
@@ -491,13 +510,20 @@ A `planned` (see [Shared types](#shared-types)).
 
 ### `plan.write_tags`
 
-Plan writing the library's tags into the audio files (tunedex write-tags).
+Plan writing the library's tags into the audio files (tunedex write-tags); with no filter, of every track.
 
 **Parameters**
 
 | Name | Type | Required | Meaning |
 |---|---|---|---|
-| `under` | string | no | Only the tracks under this folder. |
+| `tracks` | array of string | no | Only these tracks, by id or by the path of the file. Not empty. |
+| `where` | array of string | no | Where expressions that must all hold, such as "bpm>=125". |
+| `any` | array of string | no | Where expressions of which at least one must hold, such as "artist=". |
+| `search` | string | no | Words that must each be in the title, artist, album, remixer, label, comment or file name, ignoring case and accents. |
+| `under` | string | no | Only tracks under this folder. |
+| `playlists` | array of string | no | Only tracks of these playlists or folders, by path such as "Sets/Friday". |
+| `sources` | array of string | no | Only tracks linked to these sources, by name such as "mixxx-1a2b3c4d5e6f" or by kind such as "mixxx". |
+| `missing` | boolean | no | Only tracks whose file is not on this computer. |
 
 **Result**
 
@@ -508,19 +534,26 @@ A `planned` (see [Shared types](#shared-types)).
 **Example**
 
 ```json
-{"jsonrpc": "2.0", "id": 1, "method": "plan.write_tags", "params": {"under": "/home/me/Music/new"}}
+{"jsonrpc": "2.0", "id": 1, "method": "plan.write_tags", "params": {"tracks": ["5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"]}}
 ```
 
 ### `plan.rename`
 
-Plan renaming files from their tags (tunedex rename).
+Plan renaming files from their tags (tunedex rename); with no filter, of every track.
 
 **Parameters**
 
 | Name | Type | Required | Meaning |
 |---|---|---|---|
 | `pattern` | string | no | A file name pattern. Default: the rules file's, else "{artist} - {title}". |
-| `under` | string | no | Only the tracks under this folder. |
+| `tracks` | array of string | no | Only these tracks, by id or by the path of the file. Not empty. |
+| `where` | array of string | no | Where expressions that must all hold, such as "bpm>=125". |
+| `any` | array of string | no | Where expressions of which at least one must hold, such as "artist=". |
+| `search` | string | no | Words that must each be in the title, artist, album, remixer, label, comment or file name, ignoring case and accents. |
+| `under` | string | no | Only tracks under this folder. |
+| `playlists` | array of string | no | Only tracks of these playlists or folders, by path such as "Sets/Friday". |
+| `sources` | array of string | no | Only tracks linked to these sources, by name such as "mixxx-1a2b3c4d5e6f" or by kind such as "mixxx". |
+| `missing` | boolean | no | Only tracks whose file is not on this computer. |
 
 **Result**
 
@@ -532,6 +565,62 @@ A `planned` (see [Shared types](#shared-types)).
 
 ```json
 {"jsonrpc": "2.0", "id": 1, "method": "plan.rename", "params": {"pattern": "{artist} - {title}"}}
+```
+
+### `plan.edit`
+
+Plan editing the selected tracks by hand (tunedex edit): the same values on every track. Needs at least one filter, and changes only the library.
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `tracks` | array of string | no | Only these tracks, by id or by the path of the file. Not empty. |
+| `where` | array of string | no | Where expressions that must all hold, such as "bpm>=125". |
+| `any` | array of string | no | Where expressions of which at least one must hold, such as "artist=". |
+| `search` | string | no | Words that must each be in the title, artist, album, remixer, label, comment or file name, ignoring case and accents. |
+| `under` | string | no | Only tracks under this folder. |
+| `playlists` | array of string | no | Only tracks of these playlists or folders, by path such as "Sets/Friday". |
+| `sources` | array of string | no | Only tracks linked to these sources, by name such as "mixxx-1a2b3c4d5e6f" or by kind such as "mixxx". |
+| `missing` | boolean | no | Only tracks whose file is not on this computer. |
+| `set` | object | no | The fields to set on every selected track; null clears a field. |
+| `set.title` | string or null | no |  |
+| `set.artist` | string or null | no |  |
+| `set.album` | string or null | no |  |
+| `set.album_artist` | string or null | no |  |
+| `set.original_artist` | string or null | no |  |
+| `set.genre` | string or null | no |  |
+| `set.comment` | string or null | no |  |
+| `set.grouping` | string or null | no |  |
+| `set.composer` | string or null | no |  |
+| `set.producer` | string or null | no |  |
+| `set.lyricist` | string or null | no |  |
+| `set.remixer` | string or null | no |  |
+| `set.mix` | string or null | no |  |
+| `set.label` | string or null | no |  |
+| `set.extra1` | string or null | no |  |
+| `set.extra2` | string or null | no |  |
+| `set.year` | integer or null | no |  |
+| `set.track_number` | integer or null | no |  |
+| `set.disc_number` | integer or null | no |  |
+| `set.bpm` | number or null | no |  |
+| `set.key` | string or null | no | A key in Open Key or musical notation, such as "1m" or "Am". |
+| `set.energy` | integer or null | no |  |
+| `set.rating` | integer or null | no |  |
+| `set.color` | string or null | no | A color such as "#FF0000". |
+| `add_tags` | array of string | no | Tags to add to every selected track that lacks them. |
+| `remove_tags` | array of string | no | Tags to remove from every selected track that has them. |
+
+**Result**
+
+A `planned` (see [Shared types](#shared-types)).
+
+**Errors:** operation failed (`-32001`) with `invalid_argument` for no filter, a field that cannot be edited, a value it does not take or nothing to change, and the codes of library.tracks; cancelled (`-32800`).
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "plan.edit", "params": {"tracks": ["5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"], "set": {"genre": "Techno", "year": 2024, "comment": null}, "add_tags": ["peak"]}}
 ```
 
 ### `plan.restore`

@@ -4,9 +4,8 @@ Each file is read fresh, because it can differ from the library, and only the fi
 whose values differ are written. Files edited since the last scan are never written.
 """
 
-import os
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,9 +27,8 @@ class TagPlan:
     warnings: tuple[str, ...]
 
 
-def plan_write_tags(store: Store, under: str | os.PathLike[str] | None = None) -> TagPlan:
-    """The tag writes that bring every file, or those under ``under``, in line with the library."""
-    listed = store.list_tracks() if under is None else store.list_tracks_under(os.fspath(under))
+def plan_write_tags(store: Store, listed: Iterable[Track]) -> TagPlan:
+    """The tag writes that bring the files of the ``listed`` tracks in line with the library."""
     files: list[TagFile] = []
     changes: list[TrackChange] = []
     warnings: list[str] = []

@@ -7,6 +7,10 @@ class PlanError(Exception):
     """Base class for planning and applying errors."""
 
 
+class InvalidArgumentError(PlanError):
+    """An argument of a plan is not valid, such as a field an edit cannot set."""
+
+
 class StaleTargetError(PlanError):
     """The target changed after the plan was computed; nothing was written."""
 

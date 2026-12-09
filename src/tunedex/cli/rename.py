@@ -4,7 +4,7 @@ from typing import Annotated
 
 import typer
 
-from tunedex.cli import _options, _paths
+from tunedex.cli import _options
 from tunedex.cli._flow import home_of, reported_errors, run
 from tunedex.home import RULES
 from tunedex.planning import PlanError
@@ -24,7 +24,14 @@ def rename(
             show_default=False,
         ),
     ] = None,
+    track: _options.Tracks = None,
+    where: _options.Where = None,
+    any_of: _options.AnyOf = None,
+    search: _options.Search = None,
     under: _options.Under = None,
+    playlist: _options.Playlists = None,
+    source: _options.Sources = None,
+    missing: _options.Missing = False,
     apply: _options.Apply = False,
     yes: _options.Yes = False,
     as_json: _options.Json = False,
@@ -41,11 +48,20 @@ def rename(
     Example: tunedex rename --under ~/Music/dl --pattern "{artist} - {title}"
     """
     with reported_errors(as_json):
-        folder = _paths.optional_folder(under)
+        selected = _options.selection(
+            tracks=track,
+            where=where,
+            any_of=any_of,
+            search=search,
+            under=under,
+            playlists=playlist,
+            sources=source,
+            missing=missing,
+        )
         chosen = _pattern(ctx, pattern)
     run(
         ctx,
-        lambda engine: engine.plan_rename(chosen, under=folder),
+        lambda engine: engine.plan_rename(chosen, selection=selected),
         apply=apply,
         yes=yes,
         as_json=as_json,

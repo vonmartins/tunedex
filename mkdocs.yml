@@ -68,6 +68,7 @@ nav:
       - Relocating tracks: guides/relocate.md
       - Enriching tags: guides/enrich.md
       - Fixing tags with rules: guides/fix.md
+      - Editing tracks by hand: guides/edit.md
       - Merging duplicates: guides/duplicates.md
       - Writing tags to your files: guides/write-tags.md
       - Renaming files: guides/rename.md
