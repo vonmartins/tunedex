@@ -6,6 +6,7 @@
 tunedex fix --apply                         # clean the library first
 tunedex write-tags --under ~/Music/new      # show what each file would get
 tunedex write-tags --under ~/Music/new --apply
+tunedex write-tags --playlist Sets/Friday   # or any filter of tunedex list
 ```
 
 ## The plan

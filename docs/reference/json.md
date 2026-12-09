@@ -116,7 +116,7 @@ Conventions in every format:
 | `old_path` | string or null | For a moved track, the path before. |
 | `merged_into` | string or null | For a merged track, the path of the track it was merged into. |
 | `name` | string | How the track is shown: `artist - title`, or the file name. |
-| `fields` | array | Each changed field: `field`, `before`, `after`, and `by`, the fix, rule or source that made the change (or `null`). For an added track, every field it has, from `null`. |
+| `fields` | array | Each changed field: `field`, `before`, `after`, and `by`, the fix, rule or source that made the change, `edit` for an edit by hand (or `null`). For an added track, every field it has, from `null`. |
 
 ### Timing
 

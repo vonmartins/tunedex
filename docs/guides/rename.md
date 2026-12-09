@@ -6,6 +6,7 @@
 tunedex fix --apply                                        # clean the tags first
 tunedex rename --under ~/Music/dl                          # show the new names
 tunedex rename --under ~/Music/dl --apply
+tunedex rename --track ~/Music/dl/track01.mp3              # one file
 tunedex rename --pattern "{artist} - {title}{ (remixer remix)}"
 ```
 
