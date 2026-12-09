@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.tunedex.invalid/rpc/1/plan.fix.result.json",
-  "title": "Plan cleaning tags with fixes and rules (tunedex fix).",
+  "title": "Plan cleaning tags with fixes and rules (tunedex fix); with no filter, of every track.",
   "$ref": "defs.json#/$defs/planned"
 }

@@ -1,6 +1,7 @@
 """Browsing the library without changing it."""
 
 from tunedex.query.browse import (
+    Selection,
     Sort,
     Status,
     TrackPage,
@@ -12,12 +13,14 @@ from tunedex.query.browse import (
     present,
     select,
     select_page,
+    select_tracks,
     status,
     track_view,
 )
 from tunedex.query.where import parse_where
 
 __all__ = [
+    "Selection",
     "Sort",
     "Status",
     "TrackPage",
@@ -30,6 +33,7 @@ __all__ = [
     "present",
     "select",
     "select_page",
+    "select_tracks",
     "status",
     "track_view",
 ]

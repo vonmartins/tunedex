@@ -58,8 +58,8 @@ _TYPES: dict[str, tuple[type, ...]] = {
 def problems(value: JSONValue, schema: dict[str, Any], where: str = "params") -> list[str]:
     """What is wrong with ``value`` against ``schema``, each naming where; empty when valid.
 
-    Checks ``type``, ``enum``, ``minimum``, ``maximum``, ``minLength``, ``properties``,
-    ``required``, ``additionalProperties`` and ``items``.
+    Checks ``type``, ``enum``, ``minimum``, ``maximum``, ``minLength``, ``minItems``,
+    ``properties``, ``required``, ``additionalProperties`` and ``items``.
     """
     expected = schema.get("type")
     if expected is not None:
@@ -87,6 +87,8 @@ def problems(value: JSONValue, schema: dict[str, Any], where: str = "params") ->
                 found += problems(item, properties[name], f"{where}.{name}")
             elif schema.get("additionalProperties") is False:
                 found.append(f"{where}.{name}: unknown parameter")
+    if isinstance(value, list) and len(value) < schema.get("minItems", 0):
+        found.append(f"{where}: must not be empty")
     if isinstance(value, list) and "items" in schema:
         items = cast("dict[str, Any]", schema["items"])
         for index, item in enumerate(value):

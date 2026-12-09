@@ -15,6 +15,7 @@ from tunedex.model.paths import normalize_path
 from tunedex.model.track import Track
 from tunedex.planning import ApplyFailedError, Engine, StaleTargetError, assume_yes, to_json
 from tunedex.planning.render import render_text
+from tunedex.query import Selection
 from tunedex.snapshots import SnapshotStore
 from tunedex.sources.tags import read_file
 from tunedex.store import Store
@@ -99,6 +100,16 @@ def test_under_limits_the_plan(engine: Engine, store: Store, music: Path) -> Non
     assert plan.empty
     plan = engine.plan_write_tags(under=music)
     assert len(plan.tags) == 2
+
+
+def test_selection_limits_the_plan(engine: Engine, store: Store, music: Path) -> None:
+    scanned(engine, music)
+    for name in ("tagged.flac", "tagged.wav"):
+        edit(store, music / name, title="New")
+    chosen = store.find_track_by_path(str(music / "tagged.flac"))
+    assert chosen is not None
+    plan = engine.plan_write_tags(selection=Selection(tracks=(str(chosen.id),)))
+    assert [f.path for f in plan.tags] == [normalize_path(str(music / "tagged.flac"))]
 
 
 def test_files_edited_elsewhere_are_skipped(engine: Engine, store: Store, music: Path) -> None:

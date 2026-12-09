@@ -40,12 +40,13 @@ def parse_where(text: str) -> Condition:
             return condition(field, "empty" if symbol == "=" else "not_empty")
         if kind == "list" and symbol in ("=", "!="):
             op = "contains" if symbol == "=" else "not_contains"
-        return condition(field, op, [_value(kind, value)])
+        return condition(field, op, [text_value(kind, value)])
     except RuleError as error:
         raise RuleError(f"{text!r}: {error}") from None
 
 
-def _value(kind: str, value: str) -> JSONValue:
+def text_value(kind: str, value: str) -> JSONValue:
+    """``value`` as typed on a command line, as a value of a field of ``kind``."""
     if kind != "number":
         return value
     if not _NUMBER.fullmatch(value):

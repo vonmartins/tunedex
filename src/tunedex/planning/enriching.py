@@ -9,7 +9,7 @@ sound on every run. The recording id is kept in ``unmapped["musicbrainz"]``.
 
 import dataclasses
 import datetime
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -91,14 +91,13 @@ def carried_recording(track: Track) -> str | None:
 def plan_enrich(
     store: Store,
     services: Services,
+    listed: Iterable[Track],
     *,
-    under: Path | None = None,
     now: datetime.datetime,
     steps: Steps | None = None,
 ) -> EnrichPlan:
-    """Plan enriching the library's tracks (or those under ``under``). Changes nothing."""
+    """Plan enriching the ``listed`` tracks. Changes nothing."""
     services.check()
-    listed = store.list_tracks() if under is None else store.list_tracks_under(str(under))
     tracks = sorted(listed, key=lambda t: t.path)
     bases = store.source_values(SOURCE)
     outcomes = _Outcomes()

@@ -12,6 +12,7 @@ from tunedex.model.playlist import Playlist
 from tunedex.planning import ApplyFailedError, Engine, PlanError, StaleTargetError, assume_yes
 from tunedex.planning import engine as engine_module
 from tunedex.planning.render import render_text
+from tunedex.query import Selection
 from tunedex.snapshots import SnapshotStore
 from tunedex.store import Store
 
@@ -65,6 +66,15 @@ def test_pattern_and_scope(engine: Engine, music: Path) -> None:
     assert [t.path for t in plan.tracks] == [norm(music / "sub" / "Only a title.wav")]
     plan = engine.plan_rename("{artist} - {title}{ (remixer remix)}")
     assert norm(music / "Bicep - Glue (Scuba remix).flac") in [t.path for t in plan.tracks]
+
+
+def test_selection_of_a_playlist(engine: Engine, store: Store, music: Path) -> None:
+    scanned(engine, music)
+    glue = store.find_track_by_path(str(music / "02 glue.flac"))
+    assert glue is not None
+    store.add_node(Playlist(name="Inbox", entries=(glue.id,)))
+    plan = engine.plan_rename(selection=Selection(playlists=("Inbox",)))
+    assert [t.path for t in plan.tracks] == [norm(music / "Bicep - Glue.flac")]
 
 
 def test_unknown_field_fails_before_planning(engine: Engine) -> None:

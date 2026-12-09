@@ -1,13 +1,13 @@
 """Planning fixes and rules on the library's tracks."""
 
-import os
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from tunedex.adapters.losses import display_name
+from tunedex.model.track import Track
 from tunedex.planning.model import FieldChange, TrackChange
 from tunedex.rules.ruleset import RuleSet
 from tunedex.rules.runner import run
-from tunedex.store import Store
 from tunedex.store.operations import EditTrack
 
 
@@ -18,11 +18,8 @@ class FixPlan:
     warnings: tuple[str, ...]
 
 
-def plan_fix(
-    store: Store, ruleset: RuleSet, under: str | os.PathLike[str] | None = None
-) -> FixPlan:
-    """The edits ``ruleset`` makes to every track, or those under ``under``. Changes nothing."""
-    listed = store.list_tracks() if under is None else store.list_tracks_under(os.fspath(under))
+def plan_fix(ruleset: RuleSet, listed: Iterable[Track]) -> FixPlan:
+    """The edits ``ruleset`` makes to the ``listed`` tracks. Changes nothing."""
     operations: list[EditTrack] = []
     changes: list[TrackChange] = []
     warnings: list[str] = []

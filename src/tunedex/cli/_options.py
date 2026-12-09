@@ -1,11 +1,13 @@
 """Options shared by several commands."""
 
+import uuid
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
-from tunedex.cli import _console
+from tunedex import query
+from tunedex.cli import _console, _paths
 
 Apply = Annotated[bool, typer.Option("--apply", help="Apply the plan (asks for confirmation).")]
 Yes = Annotated[bool, typer.Option("--yes", "-y", help="Do not ask for confirmation.")]
@@ -65,6 +67,48 @@ Sources = Annotated[
 Missing = Annotated[
     bool, typer.Option("--missing", help="Only tracks whose file is not on this computer.")
 ]
+Tracks = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--track",
+        "-t",
+        help="Only this track, by id or by the path of its file; repeatable.",
+        show_default=False,
+    ),
+]
+
+
+def selection(
+    *,
+    tracks: list[str] | None,
+    where: list[str] | None,
+    any_of: list[str] | None,
+    search: str | None,
+    under: Path | None,
+    playlists: list[str] | None,
+    sources: list[str] | None,
+    missing: bool,
+) -> query.Selection:
+    """The tracks the selection options choose, all of which must hold."""
+    return query.Selection(
+        tracks=None if not tracks else tuple(_track_ref(ref) for ref in tracks),
+        where=tuple(query.parse_where(text) for text in where or ()),
+        any_of=tuple(query.parse_where(text) for text in any_of or ()),
+        search=search,
+        under=_paths.optional_folder(under),
+        playlists=tuple(playlists or ()),
+        sources=tuple(sources or ()),
+        missing=missing,
+    )
+
+
+def _track_ref(text: str) -> str:
+    """A track id as given, or a file path made absolute as other path arguments are."""
+    try:
+        uuid.UUID(text)
+    except ValueError:
+        return str(_paths.file(Path(text)))
+    return text
 
 
 def _turn_color_off(value: bool) -> None:

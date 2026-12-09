@@ -62,11 +62,14 @@ def _action_value(action: Replace | Set, track: Track) -> Any:
             return text
         replaced = action.pattern.sub(action.replacement, text).strip()
         return replaced or None
-    return _value(action.field, action.value)
+    return field_value(action.field, action.value)
 
 
-def _value(field: str, value: Any) -> Any:
-    """``value`` as written in YAML, as the field's type; empty values clear the field."""
+def field_value(field: str, value: Any) -> Any:
+    """``value`` as written in YAML or JSON, as the field's type; empty values clear the field.
+
+    A value the field does not take raises ``RuleError``.
+    """
     if value is None or value == "" or value == []:
         return () if field == "tags" else None
     kind = field_kind(field)

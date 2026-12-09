@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.tunedex.invalid/rpc/1/plan.rename.result.json",
-  "title": "Plan renaming files from their tags (tunedex rename).",
+  "title": "Plan renaming files from their tags (tunedex rename); with no filter, of every track.",
   "$ref": "defs.json#/$defs/planned"
 }

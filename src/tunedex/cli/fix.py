@@ -30,7 +30,14 @@ def fix(
             show_default=False,
         ),
     ] = None,
+    track: _options.Tracks = None,
+    where: _options.Where = None,
+    any_of: _options.AnyOf = None,
+    search: _options.Search = None,
     under: _options.Under = None,
+    playlist: _options.Playlists = None,
+    source: _options.Sources = None,
+    missing: _options.Missing = False,
     apply: _options.Apply = False,
     yes: _options.Yes = False,
     as_json: _options.Json = False,
@@ -42,10 +49,23 @@ def fix(
     remixers to their fields. Each change names the fix or rule that made it. Only the
     library changes; audio files are never touched.
 
+    Without selection options, every track is fixed.
+
     Example: tunedex fix --only remove_urls --under ~/Music/new
+
+    Example: tunedex fix --track ~/Music/dl/a.mp3 --track ~/Music/dl/b.mp3
     """
     with reported_errors(as_json):
-        folder = _paths.optional_folder(under)
+        selected = _options.selection(
+            tracks=track,
+            where=where,
+            any_of=any_of,
+            search=search,
+            under=under,
+            playlists=playlist,
+            sources=source,
+            missing=missing,
+        )
         path = _paths.file(rules) if rules else home_of(ctx).rules_file
         chosen = rulesets.load(path) if rules or path.exists() else rulesets.defaults()
         names = [name.strip() for value in only or () for name in value.split(",")]
@@ -53,7 +73,7 @@ def fix(
             chosen = chosen.only(name for name in names if name)
     run(
         ctx,
-        lambda engine: engine.plan_fix(chosen, under=folder),
+        lambda engine: engine.plan_fix(chosen, selection=selected),
         apply=apply,
         yes=yes,
         as_json=as_json,

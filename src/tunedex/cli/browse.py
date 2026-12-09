@@ -27,6 +27,7 @@ _NOT_LISTED = frozenset({"id", "path", "path_origin", "cues", "beatgrid", "unmap
 
 def list_tracks(
     ctx: typer.Context,
+    track: _options.Tracks = None,
     where: _options.Where = None,
     any_of: _options.AnyOf = None,
     search: _options.Search = None,
@@ -55,19 +56,27 @@ def list_tracks(
     Example: tunedex list --playlist Sets/Friday --sort position
     """
     with reported_errors(as_json):
-        folder = _paths.optional_folder(under)
-        conditions = [query.parse_where(text) for text in where or ()]
-        alternatives = [query.parse_where(text) for text in any_of or ()]
+        selected = _options.selection(
+            tracks=track,
+            where=where,
+            any_of=any_of,
+            search=search,
+            under=under,
+            playlists=playlist,
+            sources=source,
+            missing=missing,
+        )
         with home_of(ctx).engine() as engine:
             tracks = query.select(
                 engine.store,
-                where=conditions,
-                any_of=alternatives,
-                search=search,
-                under=folder,
-                playlists=playlist or (),
-                sources=source or (),
-                missing=missing,
+                tracks=selected.tracks,
+                where=selected.where,
+                any_of=selected.any_of,
+                search=selected.search,
+                under=selected.under,
+                playlists=selected.playlists,
+                sources=selected.sources,
+                missing=selected.missing,
                 sort=None if sort is None else query.Sort(sort, descending),
             )
     if as_json:

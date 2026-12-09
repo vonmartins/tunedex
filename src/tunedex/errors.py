@@ -7,6 +7,7 @@ from tunedex.adapters.errors import AdapterError
 from tunedex.enrich.errors import EnrichError
 from tunedex.planning import (
     ApplyFailedError,
+    InvalidArgumentError,
     PlanError,
     StaleTargetError,
     UnknownPlaylistError,
@@ -35,6 +36,7 @@ ERROR_CODES: tuple[tuple[type[Exception], str], ...] = (
     (SchemaTooNewError, "library_too_new"),
     (NotFoundError, "not_found"),
     (RuleError, "invalid_rule"),
+    (InvalidArgumentError, "invalid_argument"),
     (AdapterError, "adapter_error"),
     (EnrichError, "enrich_error"),
     (PlanError, "plan_error"),

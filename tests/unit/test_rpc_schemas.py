@@ -10,7 +10,7 @@ from tunedex.rpc.server import NOTIFICATIONS, all_method_names
 
 # Keywords ``schema.problems`` checks, plus annotations that check nothing.
 CHECKED = {"type", "enum", "minimum", "maximum", "minLength", "properties", "required"}
-CHECKED |= {"additionalProperties", "items"}
+CHECKED |= {"additionalProperties", "items", "minItems"}
 ANNOTATIONS = {"$schema", "$id", "title", "description"}
 
 
@@ -72,6 +72,7 @@ def test_params_schemas_use_only_what_the_server_checks(name: str) -> None:
         ({"limit": 1.5}, ["params.limit: expected integer"]),
         ({"sort": {"field": ""}}, ["params.sort.field: must not be empty"]),
         ({"where": ["a", 2]}, ["params.where[1]: expected string"]),
+        ({"tracks": []}, ["params.tracks: must not be empty"]),
         (None, ["params: expected object"]),
     ],
 )
@@ -86,7 +87,7 @@ def test_server_param_checks_agree_with_a_full_validator() -> None:
     params_schema = schema.params_schema("library.tracks")
     validator = Draft202012Validator(params_schema)
     for name, value in itertools.product(
-        ["where", "under", "missing", "offset", "limit", "unknown"], candidates
+        ["tracks", "where", "under", "missing", "offset", "limit", "unknown"], candidates
     ):
         document = {name: value}
         assert (not schema.problems(document, params_schema)) == validator.is_valid(document), (

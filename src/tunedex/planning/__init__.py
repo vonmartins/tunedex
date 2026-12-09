@@ -3,6 +3,7 @@
 from tunedex.planning.engine import Confirm, Engine, assume_yes
 from tunedex.planning.errors import (
     ApplyFailedError,
+    InvalidArgumentError,
     PlanError,
     StaleTargetError,
     UnknownPlaylistError,
@@ -15,6 +16,7 @@ __all__ = [
     "ApplyResult",
     "Confirm",
     "Engine",
+    "InvalidArgumentError",
     "Plan",
     "PlanError",
     "StaleTargetError",
