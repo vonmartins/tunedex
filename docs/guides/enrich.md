@@ -47,7 +47,7 @@ Fields you edit in tunedex are kept. When both you and MusicBrainz changed a fie
 
 ## No guessing
 
-These tracks are left unchanged and listed in the plan's warnings:
+These tracks keep their tags and are listed in the plan's warnings:
 
 - tracks with several possible recordings, when their length, title and words cannot tell which. Between `Pitch Black` and `Pitch Black, Brother J`, a track tagged `Pitch Black` gets the first;
 - tracks recognized but not in MusicBrainz;
@@ -56,6 +56,29 @@ These tracks are left unchanged and listed in the plan's warnings:
 - tracks whose recording does not fit their own tags. When a track has an artist, in its tags or as `Artist - ` in its file name, the recording's artist must share a word with it; otherwise the title or file name must share a word with the recording's title. This keeps AcoustID's occasional wrong match from replacing good tags. The plan lists the first 20, with what the track says and what AcoustID heard.
 
 Once applied, running it again on an unchanged library just says `Nothing to do.`
+
+## Enrich state
+
+Applying the plan also records, for every track it tried, what enrich found: the track's **enrich state**. The plan shows it as a change of the `enrich` field, such as `enrich: — → not recognized`. A track whose file is missing is not tried and keeps its state. When a later run finds the same thing, nothing is recorded and the state keeps the date of the first time it was found.
+
+| Outcome | Meaning |
+|---|---|
+| `recognized` | Identified: its tags were enriched. |
+| `not_recognized` | No AcoustID match reached the minimum score. |
+| `not_in_musicbrainz` | AcoustID knows the sound, but no MusicBrainz recording is linked to it. |
+| `ambiguous` | Several recordings that its length, title and words cannot tell apart. |
+| `rejected` | The recording does not fit the track's own tags. |
+| `id_conflict` | The MusicBrainz id the track carries, from beets, points to another recording. |
+| `failed` | No fingerprint could be taken, usually because fpcalc cannot decode the file. |
+
+The state also holds the date (`tried_at`), the best AcoustID match and its score when it reached the minimum, and for a recognized track its MusicBrainz recording and release. The fingerprint itself stays in the cache, never in the library. `tunedex show` prints the state, and the [track documents](../reference/json.md#track) carry it.
+
+To find the tracks to look at by hand, or the ones enrich never tried:
+
+```sh
+tunedex list --where "enrich=not_recognized"
+tunedex list --where "enrich=" --sort enrich
+```
 
 ## Speed and cache
 

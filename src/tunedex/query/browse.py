@@ -282,6 +282,8 @@ def _sort_value(field: str) -> Callable[[Track], Any] | None:
         return lambda t: None if t.key is None else _key_order(t.key.open_key())
     if kind == "list":
         return lambda t: " ".join(t.tags).casefold() or None
+    if kind == "outcome":
+        return lambda t: None if t.enrich is None else t.enrich.outcome.value
     return lambda t: getattr(t, field)
 
 

@@ -27,6 +27,7 @@ def test_one_recording() -> None:
     (candidate,) = result.candidates
     assert (candidate.title, candidate.artist) == ("Headspace (Scuba remix)", "DFRNT")
     assert candidate.score > 0.98 and candidate.duration == pytest.approx(370.88)
+    assert candidate.acoustid_id == result.best_id == "66f7d452-82e4-4483-86e6-6385998f59ad"
 
 
 def test_duplicate_recordings() -> None:
@@ -40,6 +41,30 @@ def test_recognized_but_unlinked() -> None:
     result = acoustid.parse(load("acoustid-irrelevant.json"))
 
     assert result.best_score > 0.9 and result.candidates == ()
+    assert result.best_id == "3ff1a434-c837-4f7f-a2cd-1f904113a18c"
+
+
+def test_best_of_several_results() -> None:
+    result = acoustid.parse(
+        {
+            "status": "ok",
+            "results": [
+                {"id": "11111111-1111-4111-8111-111111111111", "score": 0.5},
+                {"id": "22222222-2222-4222-8222-222222222222", "score": 0.9},
+            ],
+        }
+    )
+
+    assert (result.best_score, result.best_id) == (0.9, "22222222-2222-4222-8222-222222222222")
+
+
+def test_answer_cached_without_ids() -> None:
+    recording = {"id": LUNG_A, "title": "Afterlife"}
+    result = acoustid.parse(
+        {"status": "ok", "results": [{"score": 0.97, "recordings": [recording]}]}
+    )
+
+    assert result.best_id is None and result.candidates[0].acoustid_id is None
 
 
 def test_not_recognized() -> None:

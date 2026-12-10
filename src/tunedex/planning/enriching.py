@@ -16,8 +16,10 @@ from typing import Any
 
 from tunedex.adapters.losses import display_name
 from tunedex.enrich import EnrichError
+from tunedex.enrich.acoustid import Lookup
 from tunedex.enrich.mapping import NORMALIZED, first_release_date, map_recording
 from tunedex.enrich.match import (
+    MIN_SCORE,
     Disagreement,
     Identified,
     Mismatch,
@@ -29,6 +31,7 @@ from tunedex.enrich.match import (
 from tunedex.enrich.release import resolve
 from tunedex.enrich.service import Services
 from tunedex.model.encoding import to_json
+from tunedex.model.enrich import EnrichOutcome, EnrichState
 from tunedex.model.track import Track
 from tunedex.model.unmapped import JSONValue
 from tunedex.planning.diff import diff_tracks
@@ -38,6 +41,7 @@ from tunedex.sources.merge import FieldDisagreement, merge_fields
 from tunedex.store import Store
 from tunedex.store.operations import (
     ImportOperation,
+    RecordEnrichState,
     RecordSourceValues,
     RegisterSource,
     UpdateImportedTrack,
@@ -74,7 +78,7 @@ class _Outcomes:
     missing: list[Track] = dataclasses.field(default_factory=list[Track])
     albums_kept: dict[str, int] = dataclasses.field(default_factory=dict[str, int])
     """Albums of identified tracks that no MusicBrainz release matched, with track counts."""
-    failed: list[str] = dataclasses.field(default_factory=list[str])
+    failed: list[tuple[Track, str]] = dataclasses.field(default_factory=list[tuple[Track, str]])
 
 
 def carried_recording(track: Track) -> str | None:
@@ -114,10 +118,13 @@ def plan_enrich(
         try:
             duration, fingerprint = services.fingerprint(path)
         except EnrichError as error:
-            outcomes.failed.append(str(error))
+            outcomes.failed.append((track, str(error)))
+            state = EnrichState(outcome=EnrichOutcome.FAILED, tried_at=now, fingerprint=False)
+            _record(track, state, operations, changes)
             continue
+        found = services.lookup(duration, fingerprint)
         outcome = identify(
-            services.lookup(duration, fingerprint),
+            found,
             duration=duration,
             title=track.title,
             carried_id=carried_recording(track),
@@ -129,7 +136,10 @@ def plan_enrich(
             case Identified(recording_id, score):
                 outcomes.identified.append(track)
                 result = _enrich(track, services, recording_id, score, bases.get(track.id))
-                merged, values, disagreements, album_kept = result
+                merged, values, disagreements, album_kept, release_id = result
+                state = _state(EnrichOutcome.RECOGNIZED, found, now, recording_id, release_id)
+                if not state.same_as(track.enrich):
+                    merged = dataclasses.replace(merged, enrich=state)
                 if album_kept and track.album:
                     outcomes.albums_kept[track.album] = outcomes.albums_kept.get(track.album, 0) + 1
                 conflicts.extend(
@@ -155,14 +165,22 @@ def plan_enrich(
                     operations.append(RecordSourceValues(track.id, SOURCE, values))
             case Unresolved():
                 outcomes.unresolved.append((track, outcome))
+                _record(track, _state(EnrichOutcome.AMBIGUOUS, found, now), operations, changes)
             case Unlinked():
                 outcomes.unlinked.append(track)
+                state = _state(EnrichOutcome.NOT_IN_MUSICBRAINZ, found, now)
+                _record(track, state, operations, changes)
             case NotRecognized():
                 outcomes.not_recognized.append(track)
+                state = _state(EnrichOutcome.NOT_RECOGNIZED, found, now)
+                _record(track, state, operations, changes)
             case Disagreement():
                 outcomes.disagreements.append((track, outcome))
+                state = _state(EnrichOutcome.ID_CONFLICT, found, now)
+                _record(track, state, operations, changes)
             case Mismatch():
                 outcomes.mismatches.append((track, outcome))
+                _record(track, _state(EnrichOutcome.REJECTED, found, now), operations, changes)
     if steps is not None and tracks:
         steps(len(tracks), len(tracks))
     # Outcomes are reported with changes, or before anything was ever enriched; once
@@ -174,8 +192,44 @@ def plan_enrich(
         operations=tuple(operations),
         tracks=tuple(changes),
         conflicts=tuple(conflicts),
-        warnings=tuple(_warnings(outcomes) if report_all else outcomes.failed[:5]),
+        warnings=tuple(_warnings(outcomes) if report_all else _failures(outcomes)),
     )
+
+
+def _state(
+    outcome: EnrichOutcome,
+    found: Lookup,
+    now: datetime.datetime,
+    recording_id: str | None = None,
+    release_id: str | None = None,
+) -> EnrichState:
+    """The state of a track AcoustID answered for: the best match, when good enough."""
+    matched = found.best_id is not None and found.best_score >= MIN_SCORE
+    return EnrichState(
+        outcome=outcome,
+        tried_at=now,
+        acoustid_id=found.best_id if matched else None,
+        acoustid_score=min(round(found.best_score, 6), 1.0) if matched else None,
+        recording_id=recording_id,
+        release_id=release_id,
+    )
+
+
+def _record(
+    track: Track,
+    state: EnrichState,
+    operations: list[ImportOperation],
+    changes: list[TrackChange],
+) -> None:
+    """Record ``state`` for a track whose tags stay, unless it is the one stored."""
+    if state.same_as(track.enrich):
+        return
+    operations.append(RecordEnrichState(track.id, state))
+    changes.append(_change(track, (FieldChange("enrich", track.enrich, state, SOURCE),)))
+
+
+def _failures(outcomes: _Outcomes) -> list[str]:
+    return [message for _track, message in outcomes.failed[:5]]
 
 
 def _enrich(
@@ -184,7 +238,7 @@ def _enrich(
     recording_id: str,
     score: float,
     base: dict[str, JSONValue] | None,
-) -> tuple[Track, dict[str, JSONValue], list[FieldDisagreement], bool]:
+) -> tuple[Track, dict[str, JSONValue], list[FieldDisagreement], bool, str | None]:
     choice = resolve(
         services.recording(recording_id),
         track.album,
@@ -213,7 +267,8 @@ def _enrich(
     if unmapped != dict(track.unmapped):
         updates["unmapped"] = unmapped
     merged = dataclasses.replace(track, **updates) if updates else track
-    return merged, values, disagreements, choice.album_kept
+    release_id = None if release is None else release.id
+    return merged, values, disagreements, choice.album_kept, release_id
 
 
 def _change(track: Track, fields: tuple[FieldChange, ...]) -> TrackChange:
@@ -264,7 +319,7 @@ def _warnings(outcomes: _Outcomes) -> list[str]:
     )
     warnings.extend(report(outcomes.not_recognized, "tracks are not recognized by AcoustID"))
     warnings.extend(report(outcomes.missing, "tracks were skipped because their files are missing"))
-    warnings.extend(outcomes.failed[:5])
+    warnings.extend(_failures(outcomes))
     return warnings
 
 

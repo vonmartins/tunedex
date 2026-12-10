@@ -9,6 +9,7 @@ from typing import TypeVar, cast
 from tunedex.adapters.contract import FileChange, Loss
 from tunedex.model.beatgrid import BeatGrid
 from tunedex.model.encoding import to_json as json_value
+from tunedex.model.enrich import EnrichState
 from tunedex.model.key import Key
 from tunedex.model.unmapped import JSONValue
 from tunedex.planning.model import (
@@ -227,6 +228,14 @@ def bpm_text(bpm: float) -> str:
     return f"{round(bpm, 2):g}"
 
 
+def enrich_text(state: EnrichState) -> str:
+    """An enrich outcome as people read it, with the AcoustID score when there is one."""
+    text = state.outcome.value.replace("_", " ")
+    if state.acoustid_score is not None:
+        text += f" (AcoustID {state.acoustid_score:.2f})"
+    return text
+
+
 def text_value(name: str, value: object) -> str:
     """A field value as people read it."""
     if value is None:
@@ -244,6 +253,8 @@ def text_value(name: str, value: object) -> str:
         return value.isoformat()
     if isinstance(value, BeatGrid):
         return f"{len(value.markers)} markers"
+    if isinstance(value, EnrichState):
+        return enrich_text(value)
     if isinstance(value, tuple):
         items = cast("tuple[object, ...]", value)
         if name == "tags":

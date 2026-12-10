@@ -246,6 +246,7 @@ def _action(value: object) -> Action:
         field = raw["set"]
         if not isinstance(field, str):
             raise RuleError("set needs a field name")
-        field_kind(field)
+        if field_kind(field) == "outcome":
+            raise RuleError(f"{field} is recorded by enrich and cannot be set")
         return Set(field, raw.get("value"))
     raise RuleError("an action needs replace or set")

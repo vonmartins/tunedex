@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from tunedex.model.enrich import EnrichOutcome
 from tunedex.planning.editing import EDITABLE_FIELDS
 from tunedex.timing.table import Reason
 
@@ -194,6 +195,9 @@ def _track(*, listed: bool = False) -> Schema:
             "The timeline the cue, loop and grid times are on: the file's own, or an"
             " app's for times stored before timing correction.",
         ),
+        "enrich": described(
+            nullable(ref("enrich_state")), "What enrich found; null until it tries the track."
+        ),
         "unmapped": OBJECT,
     }
     if listed:
@@ -364,6 +368,29 @@ def defs() -> Schema:
                     )
                 },
                 description="Grid markers; times in microseconds.",
+            ),
+            "enrich_state": result(
+                {
+                    "outcome": described(
+                        enum(*(o.value for o in EnrichOutcome)),
+                        "Why enrich did or did not identify the track.",
+                    ),
+                    "tried_at": described(STRING, "When enrich found this state (ISO 8601, UTC)."),
+                    "fingerprint": described(
+                        BOOLEAN, "Whether a fingerprint was taken; false only when failed."
+                    ),
+                    "acoustid_id": described(
+                        nullable(STRING), "The best AcoustID match, at or above the minimum score."
+                    ),
+                    "acoustid_score": described(nullable(NUMBER), "Its score, from 0 to 1."),
+                    "recording_id": described(
+                        nullable(STRING), "The MusicBrainz recording, when recognized."
+                    ),
+                    "release_id": described(
+                        nullable(STRING), "The MusicBrainz release, when recognized and known."
+                    ),
+                },
+                description="What enrich found the last time its outcome for the track changed.",
             ),
             "track": _track(),
             "listed_track": _track(listed=True),

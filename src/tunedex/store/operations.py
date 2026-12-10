@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TypeAlias
 
+from tunedex.model.enrich import EnrichState
 from tunedex.model.ids import TrackId
 from tunedex.model.playlist import Folder
 from tunedex.model.track import Track
@@ -111,6 +112,14 @@ class RecordSourceValues:
 
 
 @dataclass(frozen=True, slots=True)
+class RecordEnrichState:
+    """Only the track's enrich state changed: its other fields and values stay."""
+
+    track_id: TrackId
+    state: EnrichState
+
+
+@dataclass(frozen=True, slots=True)
 class ReplaceSourceFolder:
     """Make the source's folder equal to ``folder``, keeping the ids of the nodes given.
 
@@ -140,6 +149,7 @@ ImportOperation: TypeAlias = (
     | AddImportedTrack
     | UpdateImportedTrack
     | RecordSourceValues
+    | RecordEnrichState
     | ReplaceSourceFolder
     | JoinSourceItem
 )

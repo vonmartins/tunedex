@@ -1,5 +1,7 @@
 """``tunedex status``, ``list``, ``show`` and ``playlists`` (specs/cli, library-query)."""
 
+import dataclasses
+import datetime
 import json
 from pathlib import Path
 
@@ -9,6 +11,7 @@ from typer.testing import CliRunner, Result
 from tunedex.cli import app
 from tunedex.cli.browse import common_folder, home_short
 from tunedex.model.cue import Cue, CueKind
+from tunedex.model.enrich import EnrichOutcome, EnrichState
 from tunedex.model.paths import normalize_path
 from tunedex.model.playlist import Folder, Playlist
 from tunedex.model.track import Track
@@ -169,6 +172,24 @@ def test_show_as_json_by_id(tmp_path: Path, music: Path) -> None:
     assert document["format"] == "tunedex-track"
     assert document["track"]["title"] == "Fall"
     assert (document["present"], document["playlists"]) == (True, ["Sets/Friday"])
+
+
+def test_show_enrich_state(tmp_path: Path, music: Path) -> None:
+    path = music / "techno" / "b.mp3"
+    when = datetime.datetime(2026, 12, 9, 10, 15, tzinfo=datetime.UTC)
+    with Store.open(tmp_path / "home" / "library.db") as store:
+        (track,) = [t for t in store.list_tracks() if t.path_origin == str(path)]
+        state = EnrichState(outcome=EnrichOutcome.NOT_RECOGNIZED, tried_at=when)
+        store.update_track(dataclasses.replace(track, enrich=state))
+
+    tried = invoke(tmp_path, "show", str(path))
+    never = invoke(tmp_path, "show", str(music / "house" / "c.mp3"))
+    document = json.loads(invoke(tmp_path, "show", str(path), "--json").stdout)
+
+    assert "Enrich: not recognized on 2026-12-09\n" in tried.stdout
+    assert "Enrich: never tried" in never.stdout
+    assert document["track"]["enrich"]["outcome"] == "not_recognized"
+    assert document["track"]["enrich"]["acoustid_id"] is None
 
 
 def test_show_unknown_track(tmp_path: Path, music: Path) -> None:

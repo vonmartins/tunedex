@@ -458,3 +458,36 @@ def test_selection_within_a_folder(library: Store, tmp_path: Path) -> None:
     assert titles(select_tracks(library, chosen)) == ["Rise"]
     with pytest.raises(InvalidArgumentError):
         chosen.within(tmp_path / "music" / "house")
+
+
+def test_enrich_filter_and_sort(store: Store, tmp_path: Path) -> None:
+    from tunedex.model.enrich import EnrichOutcome, EnrichState
+    from tunedex.query import parse_where
+
+    when = datetime.datetime(2026, 12, 9, tzinfo=datetime.UTC)
+
+    def state(outcome: EnrichOutcome) -> EnrichState:
+        return EnrichState(outcome=outcome, tried_at=when)
+
+    store.replace_library(
+        Library.build(
+            [
+                Track(path_origin=str(tmp_path / "a.mp3"), title="never"),
+                Track(
+                    path_origin=str(tmp_path / "b.mp3"),
+                    title="rejected",
+                    enrich=state(EnrichOutcome.REJECTED),
+                ),
+                Track(
+                    path_origin=str(tmp_path / "c.mp3"),
+                    title="ambiguous",
+                    enrich=state(EnrichOutcome.AMBIGUOUS),
+                ),
+            ],
+            (),
+        )
+    )
+
+    assert titles(select(store, where=[parse_where("enrich=rejected")])) == ["rejected"]
+    assert titles(select(store, where=[parse_where("enrich=")])) == ["never"]
+    assert titles(select(store, sort=Sort("enrich"))) == ["ambiguous", "rejected", "never"]

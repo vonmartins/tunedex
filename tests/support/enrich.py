@@ -130,7 +130,19 @@ def catalogue(lookups: Mapping[str, Any]) -> FakeTransport:
     return transport
 
 
-def answer(recording_id: str, *, score: float = 0.98, title: str, duration: float) -> Any:
+ACOUSTID_ID = "a7c3e2d1-0b9f-4e8d-9c7b-6a5f4e3d2c1b"
+"""The AcoustID track of answers made with ``answer``."""
+
+
+def answer(
+    recording_id: str,
+    *,
+    score: float = 0.98,
+    title: str,
+    duration: float,
+    acoustid_id: str = ACOUSTID_ID,
+) -> Any:
     """An AcoustID answer with one recording."""
     recording = {"id": recording_id, "title": title, "duration": duration}
-    return {"status": "ok", "results": [{"score": score, "recordings": [recording]}]}
+    result = {"id": acoustid_id, "score": score, "recordings": [recording]}
+    return {"status": "ok", "results": [result]}

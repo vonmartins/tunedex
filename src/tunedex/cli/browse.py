@@ -14,6 +14,7 @@ from tunedex.adapters.losses import display_name
 from tunedex.cli import _console, _options, _paths
 from tunedex.cli._console import Line
 from tunedex.cli._flow import home_of, reported_errors
+from tunedex.model.enrich import EnrichState
 from tunedex.model.key import Key
 from tunedex.model.paths import normalize_path
 from tunedex.model.track import Track
@@ -22,7 +23,7 @@ from tunedex.query import documents
 from tunedex.store import NotFoundError
 
 # Fields shown elsewhere in the track view, or not meant for people.
-_NOT_LISTED = frozenset({"id", "path", "path_origin", "cues", "beatgrid", "unmapped"})
+_NOT_LISTED = frozenset({"id", "path", "path_origin", "cues", "beatgrid", "unmapped", "enrich"})
 
 
 def list_tracks(
@@ -189,6 +190,22 @@ def show(
     _console.echo_rows(_track_text(view))
 
 
+def _enrich_line(state: EnrichState | None) -> str:
+    """The track's enrich state: its outcome, when it was found and the ids it has."""
+    if state is None:
+        return "Enrich: never tried"
+    parts = [f"{state.outcome.value.replace('_', ' ')} on {state.tried_at.date().isoformat()}"]
+    if not state.fingerprint:
+        parts.append("no fingerprint")
+    if state.acoustid_id is not None:
+        parts.append(f"AcoustID {state.acoustid_id} ({state.acoustid_score:.2f})")
+    if state.recording_id is not None:
+        parts.append(f"recording {state.recording_id}")
+    if state.release_id is not None:
+        parts.append(f"release {state.release_id}")
+    return "Enrich: " + " · ".join(parts)
+
+
 def _track_text(view: query.TrackView) -> list[list[Line]]:
     track = view.track
     path = f"  {'path':<14} {track.path_origin}"
@@ -219,6 +236,7 @@ def _track_text(view: query.TrackView) -> list[list[Line]]:
         markers = len(track.beatgrid.markers)
         noun = "marker" if markers == 1 else "markers"
         lines.append([(f"Beat grid: {markers} {noun}, from {bpm_text(first.bpm)} BPM", None)])
+    lines.append([(_enrich_line(track.enrich), None)])
     lines.append([(f"Playlists: {', '.join(view.playlists) or 'none'}", None)])
     lines.append([(f"Imported from: {', '.join(view.sources) or 'none'}", None)])
     return lines

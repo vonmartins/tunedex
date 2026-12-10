@@ -59,6 +59,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the file's own timeline so it lines up with cues, and cached in the home. It needs the
   optional `tunedex[waveforms]` group (PyAV and numpy); without it the method is not
   offered. The protocol is now version 1.4.0.
+- Each track keeps its enrich state: what `tunedex enrich` found the last time it tried
+  the track (`recognized`, `not_recognized`, `not_in_musicbrainz`, `ambiguous`,
+  `rejected`, `id_conflict` or `failed`), when, and the AcoustID and MusicBrainz ids it
+  found. Applying an enrich plan records it for every tried track, also those whose tags
+  do not change, and the plan lists each new or changed state. Fingerprints stay in the
+  cache. Filter with `--where enrich=not_recognized`, or `enrich=` for tracks never tried;
+  `tunedex show` and the track documents include it. The library database moves to
+  schema version 9, after a backup. The protocol is now version 1.6.0. See the
+  [enrich guide](docs/guides/enrich.md#enrich-state).
 
 ### Changed
 

@@ -115,10 +115,12 @@ A condition names a `field`, an `op` and, for most operators, a `value` (or `val
 |---|---|
 | Text | `equals`, `not_equals`, `contains`, `not_contains`, `starts_with`, `ends_with`, `in`, `matches` |
 | Numbers and dates | `equals`, `not_equals`, `gt`, `gte`, `lt`, `lte`, `in` |
+| `key`, `enrich` | `equals`, `not_equals`, `in` |
 | Any | `empty`, `not_empty` |
 
 - Text comparisons ignore case, except `matches`, which takes a regular expression.
 - A condition on an empty field is false for every operator except `empty`, `not_equals` and `not_contains`.
+- `enrich` compares the outcome of the track's [enrich state](../guides/enrich.md#enrich-state), such as `not_recognized`; it is empty for a track enrich never tried. An unknown outcome is an error. Rules cannot `set` it.
 
 An unknown fix, field, operator, option or action, or an invalid regular expression, is an `invalid_rule` error that names the rule. Nothing is planned.
 
@@ -142,4 +144,5 @@ tunedex list --where "comment="
 
 - `FIELD=` with no value matches an empty field, and `FIELD!=` matches a field with a value.
 - On `tags`, `=` and `!=` mean contains and does not contain.
+- `enrich=not_recognized` matches tracks enrich did not recognize, and `enrich=` the tracks it never tried.
 - `--where` is repeatable, and every condition must hold.

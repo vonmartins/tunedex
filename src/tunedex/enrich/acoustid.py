@@ -27,6 +27,8 @@ class Candidate:
     artist: str | None
     duration: float | None
     """Seconds, as MusicBrainz knows the recording."""
+    acoustid_id: str | None = None
+    """The AcoustID track this recording was found through."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +36,8 @@ class Lookup:
     best_score: float
     """The best match score, whether or not it links to recordings."""
     candidates: tuple[Candidate, ...]
+    best_id: str | None = None
+    """The AcoustID track of the best match; None in answers cached without ids."""
 
 
 def lookup(client: Client, duration: float, fingerprint: str) -> Lookup:
@@ -57,10 +61,13 @@ def parse(value: object) -> Lookup:
         message = text(obj(answer.get("error")).get("message"))
         raise EnrichError(f"AcoustID refused the lookup: {message or 'unknown error'}")
     best = 0.0
+    best_id: str | None = None
     seen: dict[str, Candidate] = {}
     for result in objects(answer.get("results")):
         score = float(result.get("score") or 0.0)
-        best = max(best, score)
+        result_id = text(result.get("id"))
+        if score > best or (best_id is None and score == best and result_id is not None):
+            best, best_id = score, result_id
         for recording in objects(result.get("recordings")):
             recording_id = text(recording.get("id"))
             if recording_id is None:
@@ -76,9 +83,10 @@ def parse(value: object) -> Lookup:
                 duration=float(duration)
                 if isinstance(duration, int | float) and duration > 0
                 else None,
+                acoustid_id=result_id,
             )
             previous = seen.get(recording_id)
             if previous is None or previous.score < score:
                 seen[recording_id] = candidate
     ordered = sorted(seen.values(), key=lambda c: (-c.score, c.recording_id))
-    return Lookup(best_score=best, candidates=tuple(ordered))
+    return Lookup(best_score=best, candidates=tuple(ordered), best_id=best_id)
