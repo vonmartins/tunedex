@@ -126,6 +126,86 @@
       ],
       "additionalProperties": false
     },
+    "enrich_state": {
+      "description": "What enrich found the last time its outcome for the track changed.",
+      "type": "object",
+      "properties": {
+        "outcome": {
+          "enum": [
+            "recognized",
+            "not_recognized",
+            "not_in_musicbrainz",
+            "ambiguous",
+            "rejected",
+            "id_conflict",
+            "failed"
+          ],
+          "description": "Why enrich did or did not identify the track."
+        },
+        "tried_at": {
+          "type": "string",
+          "description": "When enrich found this state (ISO 8601, UTC)."
+        },
+        "fingerprint": {
+          "type": "boolean",
+          "description": "Whether a fingerprint was taken; false only when failed."
+        },
+        "acoustid_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The best AcoustID match, at or above the minimum score."
+        },
+        "acoustid_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its score, from 0 to 1."
+        },
+        "recording_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The MusicBrainz recording, when recognized."
+        },
+        "release_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The MusicBrainz release, when recognized and known."
+        }
+      },
+      "required": [
+        "acoustid_id",
+        "acoustid_score",
+        "fingerprint",
+        "outcome",
+        "recording_id",
+        "release_id",
+        "tried_at"
+      ],
+      "additionalProperties": false
+    },
     "track": {
       "description": "A track, as in the tunedex-tracks document. Clients must ignore fields they do not know.",
       "type": "object",
@@ -539,6 +619,17 @@
           ],
           "description": "The timeline the cue, loop and grid times are on: the file's own, or an app's for times stored before timing correction."
         },
+        "enrich": {
+          "anyOf": [
+            {
+              "$ref": "defs.json#/$defs/enrich_state"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What enrich found; null until it tries the track."
+        },
         "unmapped": {
           "type": "object"
         }
@@ -560,6 +651,7 @@
         "disc_number",
         "duration_us",
         "energy",
+        "enrich",
         "extra1",
         "extra2",
         "file_format",
@@ -1005,6 +1097,17 @@
           ],
           "description": "The timeline the cue, loop and grid times are on: the file's own, or an app's for times stored before timing correction."
         },
+        "enrich": {
+          "anyOf": [
+            {
+              "$ref": "defs.json#/$defs/enrich_state"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What enrich found; null until it tries the track."
+        },
         "unmapped": {
           "type": "object"
         },
@@ -1030,6 +1133,7 @@
         "disc_number",
         "duration_us",
         "energy",
+        "enrich",
         "extra1",
         "extra2",
         "file_format",

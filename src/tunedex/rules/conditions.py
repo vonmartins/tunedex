@@ -10,6 +10,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from tunedex.model.enrich import EnrichOutcome
 from tunedex.model.key import Key, parse_musical, parse_open_key
 from tunedex.model.playlist import MatchMode, Rule
 from tunedex.model.track import DATE_FIELDS, INT_FIELDS, TEXT_FIELDS, Track
@@ -45,7 +46,10 @@ _TEXT_FIELDS = frozenset({*TEXT_FIELDS, "path", "color"})
 
 
 def field_kind(name: str) -> str:
-    """``text``, ``number``, ``date``, ``datetime``, ``key`` or ``list``; unknown fields raise."""
+    """``text``, ``number``, ``date``, ``datetime``, ``key``, ``list`` or ``outcome``.
+
+    Unknown fields raise.
+    """
     if name in _TEXT_FIELDS:
         return "text"
     if name in _NUMBER_FIELDS:
@@ -58,6 +62,8 @@ def field_kind(name: str) -> str:
         return "key"
     if name == "tags":
         return "list"
+    if name == "enrich":
+        return "outcome"
     raise RuleError(f"unknown field {name!r}")
 
 
@@ -68,7 +74,15 @@ _OPERATORS = {
     "datetime": ORDER_OPERATORS,
     "key": SET_OPERATORS,
     "list": LIST_OPERATORS,
+    "outcome": SET_OPERATORS,
 }
+
+
+def track_value(track: Track, field: str) -> Any:
+    """The value conditions compare: a field, or for ``enrich`` the outcome of its state."""
+    if field == "enrich":
+        return None if track.enrich is None else track.enrich.outcome
+    return getattr(track, field)
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,7 +93,7 @@ class Condition:
     """Values converted to the field's type (numbers, dates, keys, compiled patterns)."""
 
     def holds(self, track: Track) -> bool:
-        value = getattr(track, self.field)
+        value = track_value(track, self.field)
         if value is None or value == "" or value == ():
             return self.op in _TRUE_WHEN_EMPTY
         if self.op == "empty":
@@ -172,6 +186,14 @@ def _convert(field: str, kind: str, op: str, value: JSONValue) -> Any:
         return value
     if kind in ("date", "datetime"):
         return date_value(field, kind, value)
+    if kind == "outcome":
+        try:
+            return EnrichOutcome(str(value))
+        except ValueError:
+            outcomes = ", ".join(o.value for o in EnrichOutcome)
+            raise RuleError(
+                f"{field}: unknown outcome {value!r} (use one of: {outcomes})"
+            ) from None
     key = key_value(value)
     if key is None:
         raise RuleError(f"{field}: expected a key such as 1m or Am, got {value!r}")

@@ -2,7 +2,7 @@
 
 The methods and notifications of
 [`tunedex rpc`](../guides/from-another-program.md#with-tunedex-rpc),
-protocol version **1.5.0**. This page is generated from the JSON Schemas
+protocol version **1.6.0**. This page is generated from the JSON Schemas
 that ship with tunedex; `rpc.schema` returns the same schemas. Every request may also
 fail with the protocol's own errors: parse error, invalid request, method not found,
 invalid params, handshake required and internal error (see
@@ -757,6 +757,20 @@ As in the [`tunedex-tracks`](json.md#tunedex-tracks) document.
 ### `beatgrid`
 
 As in the [`tunedex-tracks`](json.md#tunedex-tracks) document.
+
+### `enrich_state`
+
+What enrich found the last time its outcome for the track changed.
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `outcome` | `"recognized"` \| `"not_recognized"` \| `"not_in_musicbrainz"` \| `"ambiguous"` \| `"rejected"` \| `"id_conflict"` \| `"failed"` | yes | Why enrich did or did not identify the track. |
+| `tried_at` | string | yes | When enrich found this state (ISO 8601, UTC). |
+| `fingerprint` | boolean | yes | Whether a fingerprint was taken; false only when failed. |
+| `acoustid_id` | string or null | yes | The best AcoustID match, at or above the minimum score. |
+| `acoustid_score` | number or null | yes | Its score, from 0 to 1. |
+| `recording_id` | string or null | yes | The MusicBrainz recording, when recognized. |
+| `release_id` | string or null | yes | The MusicBrainz release, when recognized and known. |
 
 ### `track`
 

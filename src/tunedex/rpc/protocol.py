@@ -4,7 +4,7 @@ from tunedex.errors import error_code
 from tunedex.model.unmapped import JSONValue
 from tunedex.planning import ApplyFailedError
 
-PROTOCOL_VERSION = "1.5.0"
+PROTOCOL_VERSION = "1.6.0"
 """The protocol version: a new minor version adds, a new major version changes or removes."""
 
 # Standard JSON-RPC codes.

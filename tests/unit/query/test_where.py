@@ -2,6 +2,7 @@ import datetime
 
 import pytest
 
+from tunedex.model.enrich import EnrichOutcome, EnrichState
 from tunedex.model.key import parse_open_key
 from tunedex.model.track import Track
 from tunedex.query import parse_where
@@ -61,3 +62,40 @@ def test_operator_in_the_value_is_kept() -> None:
 def test_invalid_expressions_name_the_expression(text: str) -> None:
     with pytest.raises(RuleError, match=f"'{text}'"):
         parse_where(text)
+
+
+ENRICH_TIME = datetime.datetime(2026, 12, 9, tzinfo=datetime.UTC)
+
+
+def tried(outcome: str) -> Track:
+    if outcome == "recognized":
+        state = EnrichState(
+            outcome=EnrichOutcome.RECOGNIZED,
+            tried_at=ENRICH_TIME,
+            recording_id="5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+        )
+    else:
+        state = EnrichState(outcome=EnrichOutcome(outcome), tried_at=ENRICH_TIME)
+    return track(enrich=state)
+
+
+def test_enrich_outcome() -> None:
+    where = parse_where("enrich=not_recognized")
+
+    assert where.holds(tried("not_recognized"))
+    assert not where.holds(tried("recognized"))
+    assert not where.holds(track())
+
+
+def test_enrich_never_tried_and_not_recognized() -> None:
+    never, other = parse_where("enrich="), parse_where("enrich!=recognized")
+
+    assert never.holds(track()) and not never.holds(tried("ambiguous"))
+    assert other.holds(tried("ambiguous")) and not other.holds(tried("recognized"))
+
+
+def test_unknown_enrich_outcome() -> None:
+    with pytest.raises(RuleError, match="unknown outcome 'unknown'"):
+        parse_where("enrich=unknown")
+    with pytest.raises(RuleError, match="operator 'contains' does not apply to enrich"):
+        parse_where("enrich~recog")

@@ -23,7 +23,7 @@ from tunedex.sources.scan_plan import (
 from tunedex.store import Store
 
 # Compared as a whole and reported as one field each.
-COMPOSITE_FIELDS = ("tags", "cues", "beatgrid")
+COMPOSITE_FIELDS = ("tags", "cues", "beatgrid", "enrich")
 
 
 def diff_tracks(

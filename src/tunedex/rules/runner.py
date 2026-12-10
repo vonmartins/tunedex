@@ -70,6 +70,8 @@ def field_value(field: str, value: Any) -> Any:
 
     A value the field does not take raises ``RuleError``.
     """
+    if field_kind(field) == "outcome":
+        raise RuleError(f"{field} is recorded by enrich and cannot be set")
     if value is None or value == "" or value == []:
         return () if field == "tags" else None
     kind = field_kind(field)

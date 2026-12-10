@@ -13,6 +13,7 @@ from tunedex.model._validate import (
 )
 from tunedex.model.beatgrid import BeatGrid
 from tunedex.model.cue import Cue
+from tunedex.model.enrich import EnrichState
 from tunedex.model.errors import ValidationError
 from tunedex.model.ids import TrackId, new_track_id
 from tunedex.model.key import Key
@@ -120,6 +121,8 @@ class Track:
     beatgrid: BeatGrid | None = None
     timeline: str = FILE_TIMELINE
     """Which timeline the cue, loop and grid times are on: the file's, or an app's."""
+    enrich: EnrichState | None = None
+    """What enrich found the last time its outcome changed; ``None`` until it tries."""
     unmapped: Mapping[str, JSONValue] = field(default_factory=dict[str, JSONValue])
 
     def __post_init__(self) -> None:
@@ -146,6 +149,8 @@ class Track:
 
         set_field(self, "tags", _dedupe_tags(self.tags))
         set_field(self, "cues", _check_cues(self.cues))
+        if self.enrich is not None and not isinstance(self.enrich, EnrichState):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise ValidationError("Track", "enrich", "must be an EnrichState")
         if self.timeline not in TIMELINES:
             raise ValidationError("Track", "timeline", f"must be one of {', '.join(TIMELINES)}")
         set_field(self, "unmapped", copy_unmapped(self.unmapped, entity="Track"))

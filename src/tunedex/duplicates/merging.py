@@ -18,6 +18,7 @@ _OWN = frozenset(
         "file_format",
         "date_modified",
         "unmapped",
+        "enrich",
     }
 )
 # Fields combined by their own rule below.

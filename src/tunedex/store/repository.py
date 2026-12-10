@@ -14,6 +14,7 @@ from typing import Any, Self
 
 from tunedex.model.beatgrid import BeatGrid, BeatMarker
 from tunedex.model.cue import Cue, CueKind
+from tunedex.model.enrich import EnrichOutcome, EnrichState
 from tunedex.model.errors import ValidationError
 from tunedex.model.ids import NodeId, TrackId
 from tunedex.model.key import Key
@@ -37,6 +38,7 @@ from tunedex.store.operations import (
     MarkPresent,
     MergeTracks,
     MoveTrack,
+    RecordEnrichState,
     RecordSourceValues,
     RefreshState,
     RegisterSource,
@@ -176,7 +178,7 @@ class Store:
         cursor = self._db.execute(_TRACK_UPDATE, (*_track_row(track)[1:], str(track.id)))
         if cursor.rowcount == 0:
             raise NotFoundError(f"track {track.id} does not exist")
-        for table in ("cues", "beat_markers", "track_tags"):
+        for table in ("cues", "beat_markers", "track_tags", "enrich_state"):
             self._db.execute(f"DELETE FROM {table} WHERE track_id = ?", (str(track.id),))
         self._insert_track_children([track])
         self._delete_orphan_tags()
@@ -253,6 +255,13 @@ class Store:
             case RecordSourceValues(track_id, source, values, item_key, timing):
                 self._require_track(track_id)
                 self._put_source_values(source, track_id, values, item_key, timing)
+            case RecordEnrichState(track_id, state):
+                self._require_track(track_id)
+                self._db.execute(
+                    f"INSERT OR REPLACE INTO enrich_state ({_ENRICH_COLUMNS})"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    _enrich_row(track_id, state),
+                )
             case ReplaceSourceFolder(source, folder):
                 self._replace_source_folder(source, folder)
             case JoinSourceItem(source, item_key, path, into):
@@ -743,6 +752,12 @@ class Store:
             "INSERT INTO track_tags (track_id, position, tag_id) VALUES (?, ?, ?)",
             ((str(t.id), i, tag_ids[tag]) for t in tracks for i, tag in enumerate(t.tags)),
         )
+        states = [_enrich_row(t.id, t.enrich) for t in tracks if t.enrich is not None]
+        if states:
+            self._db.executemany(
+                f"INSERT INTO enrich_state ({_ENRICH_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                states,
+            )
 
     def _delete_orphan_tags(self) -> None:
         self._db.execute("DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM track_tags)")
@@ -870,7 +885,13 @@ class Store:
             params,
         ):
             tags[track_id].append(name)
-        return [_track_from_row(row, cues, markers, tags) for row in rows]
+        enrich: dict[str, EnrichState] = {
+            row[0]: _enrich_from_row(row)
+            for row in self._db.execute(
+                f"SELECT {_ENRICH_COLUMNS} FROM enrich_state {scope}", params
+            )
+        }
+        return [_track_from_row(row, cues, markers, tags, enrich) for row in rows]
 
     def _load_nodes(
         self, subtree: str | None = None, params: Sequence[object] = ()
@@ -982,6 +1003,7 @@ def _track_from_row(
     cues: Mapping[str, list[Cue]],
     markers: Mapping[str, list[BeatMarker]],
     tags: Mapping[str, list[str]],
+    enrich: Mapping[str, EnrichState],
 ) -> Track:
     values = dict(zip(_TRACK_COLUMNS, row, strict=True))
     track_id: str = values["id"]
@@ -1001,5 +1023,38 @@ def _track_from_row(
         beatgrid=None if grid is None else BeatGrid(markers=tuple(grid)),
         unmapped=_load_unmapped(values["unmapped"]),
         timeline=values["timeline"],
+        enrich=enrich.get(track_id),
         **fields,
+    )
+
+
+_ENRICH_COLUMNS = (
+    "track_id, outcome, tried_at, fingerprint, acoustid_id, acoustid_score, recording_id,"
+    " release_id"
+)
+
+
+def _enrich_row(track_id: TrackId, state: EnrichState) -> tuple[object, ...]:
+    return (
+        str(track_id),
+        state.outcome.value,
+        state.tried_at.isoformat(),
+        int(state.fingerprint),
+        state.acoustid_id,
+        state.acoustid_score,
+        state.recording_id,
+        state.release_id,
+    )
+
+
+def _enrich_from_row(row: Row) -> EnrichState:
+    _track_id, outcome, tried_at, fingerprint, acoustid_id, score, recording, release = row
+    return EnrichState(
+        outcome=EnrichOutcome(outcome),
+        tried_at=datetime.datetime.fromisoformat(tried_at),
+        fingerprint=bool(fingerprint),
+        acoustid_id=acoustid_id,
+        acoustid_score=score,
+        recording_id=recording,
+        release_id=release,
     )

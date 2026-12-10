@@ -1,6 +1,7 @@
 """Planning and applying enrichment (specs/metadata-enrich)."""
 
 import dataclasses
+import datetime
 from pathlib import Path
 from typing import Any
 
@@ -11,9 +12,11 @@ from tunedex.enrich import EnrichError
 from tunedex.enrich.cache import Cache
 from tunedex.enrich.http import TransportError
 from tunedex.enrich.service import Services
+from tunedex.model.enrich import EnrichOutcome, EnrichState
 from tunedex.model.track import Track
-from tunedex.planning import Engine, assume_yes, render_text
+from tunedex.planning import Engine, assume_yes, render_text, to_json
 from tunedex.query import Selection
+from tunedex.snapshots import SnapshotStore
 from tunedex.store import Store
 
 DFRNT = "b03469f1-8ae8-4e57-a73d-1bb81db98783"
@@ -28,6 +31,9 @@ INSIDERS_RELEASE = {
 JOLGORIO_EP = "5fc92bf8-4d6d-421e-bf74-dd13cf5a92d4"
 JOLGORIO_ZAPPI = "ee517604-9f1a-4a33-a1fa-9ad55ab12eb4"
 JESSY_DUB_VS_WILD = "fb3674a4-2f5d-4a9e-bb89-786bdfc8c1de"
+METAFICTION = "98efe856-2747-4ffc-845a-8f7e97cd6afa"
+NOW = datetime.datetime(2026, 10, 27, 12, 0, tzinfo=datetime.UTC)
+"""The engine fixture's clock."""
 JESSY_BEST_OF = "2120ba7f-2be3-4e3d-9224-13a2a76e80de"
 
 
@@ -239,7 +245,11 @@ def test_outcomes_reported(world: World) -> None:
     ):
         assert count in summary
     assert any(w.startswith("unresolved ") and "Insiders" in w for w in plan.warnings)
-    assert [c.name for c in plan.tracks] == ["lung"]
+    # Every tried track gets its state; only lung's tags change.
+    assert [c.name for c in plan.tracks] == ["irrelevant", "lung", "marina", "two"]
+    assert [[f.field for f in c.fields] for c in plan.tracks if c.name != "lung"] == [
+        ["enrich"]
+    ] * 3
 
     world.engine.apply(plan, assume_yes)
     assert world.plan().warnings == ()
@@ -251,9 +261,12 @@ def test_disagreement_left_alone(world: World) -> None:
 
     plan = world.plan()
 
-    assert plan.empty
+    assert [[f.field for f in c.fields] for c in plan.tracks] == [["enrich"]]
     assert any(other in w and DFRNT in w for w in plan.warnings)
-    assert world.store.get_track(track.id).title == "x"
+    world.engine.apply(plan, assume_yes)
+    stored = world.store.get_track(track.id)
+    assert stored.title == "x"
+    assert stored.enrich is not None and stored.enrich.outcome == "id_conflict"
 
 
 def test_recording_that_disagrees_with_the_tags_left_alone(world: World) -> None:
@@ -261,10 +274,13 @@ def test_recording_that_disagrees_with_the_tags_left_alone(world: World) -> None
 
     plan = world.plan()
 
-    assert plan.empty
+    assert [[f.field for f in c.fields] for c in plan.tracks] == [["enrich"]]
     assert "1 disagree with their tags" in plan.warnings[0]
     assert any("sounds like DFRNT" in w and "Khainz - That Simple" in w for w in plan.warnings)
-    assert world.store.get_track(track.id) == track
+    world.engine.apply(plan, assume_yes)
+    stored = world.store.get_track(track.id)
+    assert dataclasses.replace(stored, enrich=None) == track
+    assert stored.enrich is not None and stored.enrich.outcome == "rejected"
 
 
 def test_under_a_folder(world: World) -> None:
@@ -372,3 +388,113 @@ def test_several_tracks_of_one_album(world: World) -> None:
 
     (line,) = [w for w in plan.warnings if w.startswith("albums not found")]
     assert line == "albums not found in MusicBrainz, album fields kept: 'DJ Selection 371' (3)"
+
+
+# Enrich state (one per tried track)
+
+
+def states(world: World) -> dict[str, EnrichState | None]:
+    return {Path(t.path).stem: t.enrich for t in world.store.list_tracks()}
+
+
+def test_states_of_every_outcome(world: World) -> None:
+    world.add("dfrnt.mp3", title="x")
+    for name in ("lung.mp3", "irrelevant.mp3", "marina.mp3", "two.mp3"):
+        world.add(name, title=name.removesuffix(".mp3"))
+    world.add("broken.mp3", title="broken")
+    world.add("conflict.mp3", unmapped={"beets": {"mb_trackid": INSIDERS}})
+    world.fpcalc.prints["conflict.mp3"] = PRINTS["dfrnt.mp3"]
+    world.add("rejected.mp3", artist="Khainz", title="That Simple")
+    world.fpcalc.prints["rejected.mp3"] = PRINTS["dfrnt.mp3"]
+
+    world.engine.apply(world.plan(), assume_yes)
+
+    found = states(world)
+    assert {name: s and s.outcome.value for name, s in found.items()} == {
+        "broken": "failed",
+        "conflict": "id_conflict",
+        "dfrnt": "recognized",
+        "irrelevant": "not_in_musicbrainz",
+        "lung": "recognized",
+        "marina": "not_recognized",
+        "rejected": "rejected",
+        "two": "ambiguous",
+    }
+    assert {s.tried_at for s in found.values() if s} == {NOW}
+    recognized = found["dfrnt"]
+    assert recognized is not None
+    assert recognized.recording_id == DFRNT
+    assert recognized.release_id == METAFICTION
+    assert recognized.acoustid_id == "66f7d452-82e4-4483-86e6-6385998f59ad"
+    assert recognized.acoustid_score == pytest.approx(0.988067)
+    unlinked = found["irrelevant"]
+    assert unlinked is not None
+    assert (unlinked.acoustid_id, unlinked.recording_id, unlinked.release_id) == (
+        "3ff1a434-c837-4f7f-a2cd-1f904113a18c",
+        None,
+        None,
+    )
+    marina = found["marina"]
+    assert marina is not None and marina.fingerprint and marina.acoustid_id is None
+    broken = found["broken"]
+    assert broken is not None and not broken.fingerprint and broken.acoustid_id is None
+
+
+def test_missing_file_keeps_its_state(world: World) -> None:
+    earlier = EnrichState(outcome=EnrichOutcome.NOT_RECOGNIZED, tried_at=NOW)
+    track = Track(path_origin=str(world.music / "gone.mp3"), enrich=earlier)
+    world.store.add_track(track)
+
+    plan = world.plan()
+
+    assert plan.empty
+    assert world.store.get_track(track.id).enrich == earlier
+
+
+def test_only_states_make_a_plan(world: World) -> None:
+    world.add("marina.mp3", title="marina")
+    world.add("broken.mp3", title="broken")
+
+    plan = world.plan()
+
+    assert not plan.empty
+    assert [[(f.field, f.before, f.by) for f in c.fields] for c in plan.tracks] == [
+        [("enrich", None, "musicbrainz")]
+    ] * 2
+    text = render_text(plan)
+    assert "enrich: — → not recognized" in text
+    assert "enrich: — → failed" in text
+    (document,) = [c for c in to_json(plan)["tracks"] if c["name"] == "marina"]  # type: ignore[union-attr, index]
+    assert document["fields"][0]["after"]["outcome"] == "not_recognized"  # type: ignore[index]
+
+
+def test_second_run_keeps_the_first_time(world: World, snapshots: SnapshotStore) -> None:
+    world.add("dfrnt.mp3", title="x")
+    world.add("marina.mp3", title="marina")
+    world.engine.apply(world.plan(), assume_yes)
+
+    later = Engine(world.store, snapshots, clock=lambda: NOW + datetime.timedelta(days=7))
+    plan = later.plan_enrich(world.services())
+
+    assert plan.empty
+    assert {s.tried_at for s in states(world).values() if s} == {NOW}
+
+
+def test_outcome_change_is_recorded(world: World, snapshots: SnapshotStore) -> None:
+    track = world.add("dfrnt.mp3", title="x")
+    world.fpcalc.prints["dfrnt.mp3"] = PRINTS["marina.mp3"]
+    world.engine.apply(world.plan(), assume_yes)
+    # New audio in the file: it is fingerprinted again.
+    (world.music / "dfrnt.mp3").write_bytes(b"other audio")
+    world.fpcalc.prints["dfrnt.mp3"] = PRINTS["dfrnt.mp3"]
+    week_later = NOW + datetime.timedelta(days=7)
+
+    later = Engine(world.store, snapshots, clock=lambda: week_later)
+    plan = later.plan_enrich(world.services())
+
+    (change,) = plan.tracks
+    (enrich,) = [f for f in change.fields if f.field == "enrich"]
+    assert (enrich.before.outcome, enrich.after.outcome) == ("not_recognized", "recognized")
+    later.apply(plan, assume_yes)
+    state = world.store.get_track(track.id).enrich
+    assert state is not None and (state.outcome, state.tried_at) == ("recognized", week_later)

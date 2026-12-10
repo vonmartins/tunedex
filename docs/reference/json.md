@@ -275,6 +275,7 @@ See [Timing offsets](../guides/timing.md).
       "cues": [],
       "beatgrid": null,
       "timeline": "file",
+      "enrich": null,
       "unmapped": {},
       "present": true
     }
@@ -314,7 +315,18 @@ The example is shortened: every [track](#track) field is always present. Over `t
 | `cues` | array | Cues and loops: `kind` (`hot`, `memory` or `loop`), `start_us`, `slot` (the hot-cue pad, or `null`), `name`, `color`, `end_us` (loops only), `active`, `unmapped`. |
 | `beatgrid` | object or null | `markers`: each with `position_us`, `bpm`, and `beat`, its place in the bar (1–4). Several markers mean tempo changes. |
 | `timeline` | string | The timeline of the cue, loop and grid times: `file`, the audio itself as the file's own header defines it, or `mixxx` or `rekordbox` for times stored before timing correction, still as that app placed them. See [Timing offsets](../guides/timing.md). |
+| `enrich` | object or null | What enrich found the last time its outcome changed; `null` until [enrich](../guides/enrich.md#enrich-state) tries the track. See [Enrich state](#enrich-state). |
 | `unmapped` | object | Fields a source has that tunedex does not model. They are kept so they can be written back. |
+
+### Enrich state
+
+| Field | Type | Meaning |
+|---|---|---|
+| `outcome` | string | `recognized`, `not_recognized`, `not_in_musicbrainz`, `ambiguous`, `rejected`, `id_conflict` or `failed`. See the [enrich guide](../guides/enrich.md#enrich-state). |
+| `tried_at` | string | When enrich found this state: ISO 8601 date and time in UTC. |
+| `fingerprint` | boolean | Whether a fingerprint was taken; `false` only when `failed`. The fingerprint is never stored in the library. |
+| `acoustid_id`, `acoustid_score` | string and number, or null | The best AcoustID match and its score (0 to 1), when it reached the minimum score. |
+| `recording_id`, `release_id` | string or null | The MusicBrainz recording and release of a recognized track. |
 
 ## `tunedex-track`
 

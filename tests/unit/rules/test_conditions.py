@@ -1,15 +1,18 @@
 """Conditions on tracks (specs/rules-engine)."""
 
+import dataclasses
 import datetime
 import re
 
 import pytest
 
+from tunedex.model.enrich import EnrichOutcome, EnrichState
 from tunedex.model.key import Key, Mode
 from tunedex.model.playlist import MatchMode, Rule
 from tunedex.model.track import Track
 from tunedex.rules import RuleError
 from tunedex.rules.conditions import condition, from_mapping, from_rule, holds
+from tunedex.rules.runner import field_value
 
 TRACK = Track(
     path_origin="/music/Drum/Glue.mp3",
@@ -124,3 +127,21 @@ def test_smartlist_rules() -> None:
     rule = Rule(field="genre", operator="contains", values=("Drum",))
 
     assert from_rule(rule).holds(TRACK)
+
+
+def test_smartlist_rule_on_enrich() -> None:
+    state = EnrichState(
+        outcome=EnrichOutcome.AMBIGUOUS,
+        tried_at=datetime.datetime(2026, 12, 9, tzinfo=datetime.UTC),
+    )
+    pending = from_rule(Rule(field="enrich", operator="in", values=("ambiguous", "rejected")))
+    never = from_rule(Rule(field="enrich", operator="empty"))
+
+    assert pending.holds(dataclasses.replace(TRACK, enrich=state))
+    assert not pending.holds(TRACK)
+    assert never.holds(TRACK)
+
+
+def test_enrich_cannot_be_set_by_rules() -> None:
+    with pytest.raises(RuleError, match="recorded by enrich"):
+        field_value("enrich", None)
