@@ -88,7 +88,7 @@ A server that speaks another major version answers with an error. Within a major
 {"jsonrpc": "2.0", "id": 2, "method": "library.tracks", "params": {"where": ["bpm>=125"], "sort": {"field": "bpm", "descending": true}, "offset": 0, "limit": 200}}
 ```
 
-The result has the page's tracks and `total`, the number of tracks the filters select. A page holds 500 tracks by default and at most 5000. `library.playlists` gives the playlist tree and `library.track` one track with its playlists. `library.dupes` gives the duplicate groups as `tunedex dupes --json` does, and `library.locations` says where imports and exports read and write when a plan names no location, so a wizard can show it before the user starts.
+The result has the page's tracks and `total`, the number of tracks the filters select. A page holds 500 tracks by default and at most 5000. `library.playlists` gives the playlist tree, with each node's `id`, and `library.playlist` one node, with a smartlist's rules. `library.track` gives one track with its playlists. `library.dupes` gives the duplicate groups as `tunedex dupes --json` does, and `library.locations` says where imports and exports read and write when a plan names no location, so a wizard can show it before the user starts.
 
 To know when to read again, poll `library.revision`: the number grows with every change to the library, also changes made by the command line.
 
@@ -129,6 +129,17 @@ When the user accepts, apply the plan by its id. `confirm` must be `true`:
 ```
 
 It changes the library only: writing the new values into the files is `plan.write_tags`.
+
+`plan.playlists` edits the playlist tree. It takes a list of `operations`, run in order, each on the tree the earlier ones leave, and makes one change with one snapshot, so one drag of several tracks is one undo:
+
+```json
+{"jsonrpc": "2.0", "id": 6, "method": "plan.playlists", "params": {"operations": [{"op": "create", "kind": "playlist", "name": "Sunday", "parent": "Sets"}, {"op": "add", "playlist": "Sets/Sunday", "tracks": ["5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"], "unique": true}]}}
+```
+
+- **Nodes** are named by `id` or by path. Send ids: they stay the same through renames and moves, and they reach names that hold a `/`. A path is resolved on the tree the earlier operations left, so after a rename use the new name.
+- **Operations:** `create` (a folder, playlist or smartlist under `parent`, at `position`), `add` (tracks into a playlist at `position`; with `unique`, tracks it holds are skipped), `remove` (entry positions), `reorder` (entry positions moved together so the first lands at `to`), `rename`, `move` (to another folder, or the top with `parent` null), `delete` (a folder with everything in it) and `rules` (a smartlist's `match` and rules, each a `--where` expression such as `bpm>=128` or `{field, op, values}`).
+- **Positions:** `library.tracks` with one playlist in `playlists` and the sort `position` gives a row per entry, a repeated track once per entry, each with its `position`. Send those positions to `remove` and `reorder`. A playlist node's `entries` above its `tracks` means it repeats tracks.
+- **Errors** name the operation by its index, and nothing is planned. A renamed or moved copy of a Mixxx playlist still goes back to its Mixxx list on export.
 
 The result says what was done and names the snapshot taken before writing. A plan is forgotten once applied. The server keeps the last 16 plans it made; plans are lost when it stops. If the library or the target changed since the plan was made, applying fails with `stale_target` and writes nothing: make the plan again.
 

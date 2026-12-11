@@ -86,6 +86,57 @@ def track_ref(text: str = "The track's id or the path of its file.") -> Schema:
     return described(STRING, text, minLength=1)
 
 
+def node_ref(text: str = "A node's id, or its path such as Sets/Friday.") -> Schema:
+    return described(STRING, text, minLength=1)
+
+
+def playlist_operation() -> Schema:
+    """One operation of plan.playlists; the server checks which fields each op takes."""
+    rule = described(
+        {"type": ["string", "object"]},
+        "A where expression such as bpm>=128, or {field, op, values}.",
+    )
+    return described(
+        {
+            "type": "object",
+            "properties": {
+                "op": enum(
+                    "create", "add", "remove", "reorder", "rename", "move", "delete", "rules"
+                ),
+                "kind": described(enum("folder", "playlist", "smartlist"), "create: the kind."),
+                "name": described(STRING, "create, rename: the name.", minLength=1),
+                "parent": described(
+                    {"type": ["string", "null"]},
+                    "create, move: the folder's id or path; null for the top.",
+                ),
+                "position": described(
+                    {**INTEGER, "minimum": 0},
+                    "create, move: the place among siblings; add: the entry position."
+                    " Last when left out.",
+                ),
+                "match": described(enum("all", "any"), "create, rules: a smartlist's match."),
+                "rules": described(array(rule), "create, rules: a smartlist's rules."),
+                "playlist": node_ref("add, remove, reorder: the playlist's id or path."),
+                "tracks": described(array(track_ref()), "add: the tracks, in order."),
+                "unique": described(BOOLEAN, "add: skip tracks the playlist already holds."),
+                "positions": described(
+                    array({**INTEGER, "minimum": 0}),
+                    "remove, reorder: entry positions, from 0.",
+                ),
+                "to": described(
+                    {**INTEGER, "minimum": 0},
+                    "reorder: where the first moved entry lands in the result.",
+                ),
+                "node": node_ref("rename, move, delete: the node's id or path."),
+                "smartlist": node_ref("rules: the smartlist's id or path."),
+            },
+            "required": ["op"],
+            "additionalProperties": False,
+        },
+        "One edit; each op takes only its own fields.",
+    )
+
+
 def selection() -> Schema:
     """The track filters of library.tracks and the track plans, all of which must hold."""
     return {
@@ -202,6 +253,11 @@ def _track(*, listed: bool = False) -> Schema:
     }
     if listed:
         fields["present"] = described(BOOLEAN, "Whether the file is on this computer.")
+        fields["position"] = described(
+            nullable(INTEGER),
+            "The row's entry position in its playlist, from 0, when one playlist is listed"
+            " sorted by position: then each entry is a row. Null otherwise.",
+        )
     return result(
         fields,
         description=(
@@ -396,12 +452,22 @@ def defs() -> Schema:
             "listed_track": _track(listed=True),
             "tree_node": result(
                 {
+                    "id": described(
+                        STRING,
+                        "The node's id; it stays the same while the node exists, through"
+                        " renames and moves.",
+                    ),
                     "name": described(STRING, "The node's name."),
                     "kind": enum("folder", "playlist", "smartlist"),
                     "depth": described(INTEGER, "0 at the top of the tree."),
                     "tracks": described(nullable(INTEGER), "Tracks of a playlist or smartlist."),
                     "path": described(
                         STRING, "The path to give as a playlist filter, such as Sets/Friday."
+                    ),
+                    "entries": described(
+                        nullable(INTEGER),
+                        "A playlist's entries, a repeated track counted each time; null for"
+                        " folders and smartlists.",
                     ),
                 },
                 description="A folder, playlist or smartlist; tracks is null for folders.",
@@ -558,6 +624,53 @@ def _read_methods() -> dict[str, Method]:
                 }
             ),
             "The playlist tree, depth first: the tunedex-playlists document.",
+        ),
+        "library.playlist": (
+            params({"playlist": node_ref()}, ("playlist",)),
+            result(
+                {
+                    "format": {"const": "tunedex-playlist"},
+                    "version": {"const": 1},
+                    "node": result(
+                        {
+                            "id": STRING,
+                            "name": STRING,
+                            "kind": enum("folder", "playlist", "smartlist"),
+                            "path": STRING,
+                            "tracks": described(
+                                nullable(INTEGER), "Tracks of a playlist or smartlist."
+                            ),
+                            "entries": described(
+                                nullable(INTEGER), "A playlist's entries; null for others."
+                            ),
+                            "match": described(
+                                nullable(enum("all", "any")), "A smartlist's; null for others."
+                            ),
+                            "rules": described(
+                                nullable(
+                                    array(
+                                        result(
+                                            {
+                                                "field": STRING,
+                                                "op": STRING,
+                                                "values": array(ANY),
+                                                "where": described(
+                                                    nullable(STRING),
+                                                    "The rule as a where expression; null when"
+                                                    " no where expression can write it.",
+                                                ),
+                                            }
+                                        )
+                                    )
+                                ),
+                                "A smartlist's rules; null for others.",
+                            ),
+                        }
+                    ),
+                }
+            ),
+            "One folder, playlist or smartlist, with a smartlist's rules: the"
+            " tunedex-playlist document.",
         ),
         "library.snapshots": (
             params(
@@ -878,6 +991,20 @@ def _plan_methods() -> dict[str, Method]:
                 }
             ),
             "Plan renaming files from their tags (tunedex rename); with no filter, of every track.",
+        ),
+        "plan.playlists": (
+            params(
+                {
+                    "operations": described(
+                        {**array(playlist_operation()), "minItems": 1},
+                        "The edits, run in order, each on the tree the earlier ones leave.",
+                    )
+                },
+                ("operations",),
+            ),
+            "Plan edits of the playlist tree: create, add, remove, reorder, rename, move,"
+            " delete and rules, as one change with one snapshot. Errors name the operation"
+            " by its index.",
         ),
         "plan.edit": (
             params(

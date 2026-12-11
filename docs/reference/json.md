@@ -11,6 +11,7 @@ Every document starts with `format`, which names it, and `version`. A new versio
 | [`tunedex-tracks`](#tunedex-tracks) | 1 | `list` |
 | [`tunedex-track`](#tunedex-track) | 1 | `show` |
 | [`tunedex-playlists`](#tunedex-playlists) | 1 | `playlists` |
+| [`tunedex-playlist`](#tunedex-playlist) | 1 | `library.playlist` in [`tunedex rpc`](rpc.md) |
 | [`tunedex-dupes`](#tunedex-dupes) | 1 | `dupes` |
 | [`tunedex-snapshots`](#tunedex-snapshots) | 1 | `snapshot list` |
 | [`tunedex-restore`](#tunedex-restore) | 1 | `snapshot restore` |
@@ -277,7 +278,8 @@ See [Timing offsets](../guides/timing.md).
       "timeline": "file",
       "enrich": null,
       "unmapped": {},
-      "present": true
+      "present": true,
+      "position": null
     }
   ]
 }
@@ -287,6 +289,7 @@ See [Timing offsets](../guides/timing.md).
 |---|---|---|
 | `tracks` | array of [tracks](#track) | The matching tracks. |
 | `tracks[].present` | boolean | Whether the track's file is on this computer. Only the listed tracks are checked. |
+| `tracks[].position` | integer or null | With exactly one playlist and the sort `position`, each entry of the playlist is a row, a repeated track once per entry, and this is the entry's position from 0. Other filters still apply, and rows keep their real positions. `null` in every other listing. |
 
 The example is shortened: every [track](#track) field is always present. Over `tunedex rpc`, `library.tracks` adds `total`, `duration_us` (the summed length of every selected track, before paging) and `offset`; see the [protocol reference](rpc.md#librarytracks).
 
@@ -359,9 +362,9 @@ The example is shortened: every [track](#track) field is always present. Over `t
   "format": "tunedex-playlists",
   "version": 1,
   "nodes": [
-    {"name": "Sets", "kind": "folder", "depth": 0, "tracks": null, "path": "Sets"},
-    {"name": "Friday", "kind": "playlist", "depth": 1, "tracks": 2, "path": "Sets/Friday"},
-    {"name": "Saturday", "kind": "playlist", "depth": 1, "tracks": 1, "path": "Sets/Saturday"}
+    {"id": "0b9e4c1a-7d2f-4e8b-9a61-3c5d2e7f8a10", "name": "Sets", "kind": "folder", "depth": 0, "tracks": null, "path": "Sets", "entries": null},
+    {"id": "5a1f2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "name": "Friday", "kind": "playlist", "depth": 1, "tracks": 2, "path": "Sets/Friday", "entries": 2},
+    {"id": "c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f", "name": "Saturday", "kind": "playlist", "depth": 1, "tracks": 1, "path": "Sets/Saturday", "entries": 1}
   ]
 }
 ```
@@ -369,10 +372,44 @@ The example is shortened: every [track](#track) field is always present. Over `t
 | Field | Type | Meaning |
 |---|---|---|
 | `nodes` | array | Each folder, playlist and smartlist, in tree order. |
+| `nodes[].id` | string | The node's id. It stays the same while the node exists, also when it is renamed or moved. |
 | `nodes[].kind` | string | `folder`, `playlist` or `smartlist`. |
 | `nodes[].depth` | integer | 0 for the top level. |
 | `nodes[].tracks` | integer or null | Tracks in a playlist or selected by a smartlist; `null` for folders. |
-| `nodes[].path` | string | The path that `--playlist` takes, such as `Sets/Friday`. |
+| `nodes[].path` | string | The path that `--playlist` takes, such as `Sets/Friday`. `--playlist` also takes the `id`, which works for names that hold a `/`. |
+| `nodes[].entries` | integer or null | A playlist's entries, a repeated track counted each time; `null` for folders and smartlists. When it is above `tracks`, the playlist repeats tracks. |
+
+## `tunedex-playlist`
+
+**Version 1.** One folder, playlist or smartlist, as `library.playlist` in [`tunedex rpc`](rpc.md) gives it.
+
+```json
+{
+  "format": "tunedex-playlist",
+  "version": 1,
+  "node": {
+    "id": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a",
+    "name": "Peak time",
+    "kind": "smartlist",
+    "path": "Sets/Peak time",
+    "tracks": 42,
+    "entries": null,
+    "match": "all",
+    "rules": [
+      {"field": "bpm", "op": "gte", "values": [128], "where": "bpm>=128"},
+      {"field": "genre", "op": "starts_with", "values": ["Tech"], "where": null}
+    ]
+  }
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `node.id`, `node.name`, `node.kind`, `node.path`, `node.tracks`, `node.entries` | | As in [`tunedex-playlists`](#tunedex-playlists). |
+| `node.match` | string or null | `all` or `any` for a smartlist; `null` for other nodes. |
+| `node.rules` | array or null | A smartlist's rules; `null` for other nodes. |
+| `node.rules[].field`, `node.rules[].op`, `node.rules[].values` | | The rule as stored. |
+| `node.rules[].where` | string or null | The rule as a [`--where` expression](rules.md#-where), or `null` when no where expression can write it, such as `starts_with`. |
 
 ## `tunedex-dupes`
 

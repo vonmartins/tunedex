@@ -9,6 +9,7 @@ from tunedex.adapters.contract import (
     ReadResult,
     WriteOptions,
     WritePlan,
+    path_keys,
 )
 from tunedex.adapters.errors import AdapterError, AdapterReadError
 from tunedex.adapters.rekordbox import reader
@@ -80,6 +81,7 @@ class RekordboxAdapter:
             library=corrected.library,
             warnings=tuple(rekordbox.warnings),
             keys=rekordbox.keys,
+            node_keys=path_keys(corrected.library.playlists),
             timing=corrected.corrections,
             offsets=offsets,
         )

@@ -2,7 +2,7 @@
 
 The methods and notifications of
 [`tunedex rpc`](../guides/from-another-program.md#with-tunedex-rpc),
-protocol version **1.6.0**. This page is generated from the JSON Schemas
+protocol version **1.8.0**. This page is generated from the JSON Schemas
 that ship with tunedex; `rpc.schema` returns the same schemas. Every request may also
 fail with the protocol's own errors: parse error, invalid request, method not found,
 invalid params, handshake required and internal error (see
@@ -199,6 +199,28 @@ The [`tunedex-track`](json.md#tunedex-track) document.
 
 ```json
 {"jsonrpc": "2.0", "id": 1, "method": "library.track", "params": {"track": "/home/me/Music/techno/a.flac"}}
+```
+
+### `library.playlist`
+
+One folder, playlist or smartlist, with a smartlist's rules: the tunedex-playlist document.
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `playlist` | string | yes | A node's id, or its path such as Sets/Friday. |
+
+**Result**
+
+The [`tunedex-playlist`](json.md#tunedex-playlist) document.
+
+**Errors:** operation failed (`-32001`) with `unknown_playlist` for an unknown node.
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "library.playlist", "params": {"playlist": "Sets/Peak time"}}
 ```
 
 ### `track.artwork`
@@ -623,6 +645,28 @@ A `planned` (see [Shared types](#shared-types)).
 {"jsonrpc": "2.0", "id": 1, "method": "plan.edit", "params": {"tracks": ["5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"], "set": {"genre": "Techno", "year": 2024, "comment": null}, "add_tags": ["peak"]}}
 ```
 
+### `plan.playlists`
+
+Plan edits of the playlist tree: create, add, remove, reorder, rename, move, delete and rules, as one change with one snapshot. Errors name the operation by its index.
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `operations` | array of object | yes | The edits, run in order, each on the tree the earlier ones leave. |
+
+**Result**
+
+A `planned` (see [Shared types](#shared-types)).
+
+**Errors:** operation failed (`-32001`) with `unknown_playlist` for an unknown node, `not_found` for an unknown track, and `invalid_argument` for an operation that does not fit its node, such as tracks added to a folder, a folder moved into itself, an empty name, an entry position out of range or a rule the where language refuses; each names the operation by its index, and nothing is planned; cancelled (`-32800`).
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "plan.playlists", "params": {"operations": [{"op": "create", "kind": "playlist", "name": "Sunday", "parent": "Sets"}, {"op": "add", "playlist": "Sets/Sunday", "tracks": ["5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"], "unique": true}, {"op": "reorder", "playlist": "Sets/Friday", "positions": [3, 4], "to": 0}, {"op": "rules", "smartlist": "Sets/Peak time", "rules": ["bpm>=128", "energy>=7"]}]}}
+```
+
 ### `plan.restore`
 
 Plan putting a target's files back as they were in a snapshot (tunedex snapshot restore). Applying it takes a pre-restore snapshot first, named in the apply result, so it can be undone the same way.
@@ -786,11 +830,13 @@ A folder, playlist or smartlist; tracks is null for folders.
 
 | Name | Type | Required | Meaning |
 |---|---|---|---|
+| `id` | string | yes | The node's id; it stays the same while the node exists, through renames and moves. |
 | `name` | string | yes | The node's name. |
 | `kind` | `"folder"` \| `"playlist"` \| `"smartlist"` | yes |  |
 | `depth` | integer | yes | 0 at the top of the tree. |
 | `tracks` | integer or null | yes | Tracks of a playlist or smartlist. |
 | `path` | string | yes | The path to give as a playlist filter, such as Sets/Friday. |
+| `entries` | integer or null | yes | A playlist's entries, a repeated track counted each time; null for folders and smartlists. |
 
 ### `apply_result`
 

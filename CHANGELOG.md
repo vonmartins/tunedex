@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `plan.playlists` in `tunedex rpc` edits the playlist tree: create, rename, move and
+  delete folders, playlists and smartlists, add, remove and reorder entries, and set a
+  smartlist's rules, as one plan with one snapshot. `library.playlist` gives one node
+  with a smartlist's rules, also as `--where` expressions. Every node of the playlist
+  tree now carries its `id`. Protocol 1.7.0. See
+  [using tunedex from another program](docs/guides/from-another-program.md#planning-confirming-and-applying).
+- Playlists by id and by entry: `--playlist` and the `playlists` filter of `tunedex rpc`
+  also take a node's id, which reaches names that hold a `/`. Listing one playlist
+  sorted by `position` gives a row per entry, a repeated track once per entry, and each
+  row of `tunedex-tracks` now carries `position` (`null` in other listings). Playlist
+  nodes carry `entries`, which counts repeats. Protocol 1.8.0.
 - Importing from Rekordbox (`tunedex import rekordbox XML`): the XML that Rekordbox
   exports is read without changing it. Tracks keep their tags, BPM, key (read from
   Rekordbox's alphanumeric or musical notation), rating, color, hot cues, memory cues,
@@ -71,6 +82,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** imported playlists are now tunedex's own. The first import from Mixxx
+  or Rekordbox copies their playlists, crates and folders into a `Mixxx` or `Rekordbox`
+  folder that you can edit like any other; later imports never change or remove a copy,
+  copy only playlists created in the app since, and do not bring back copies you
+  deleted. Exports to Mixxx send each copy back to its playlist or crate wherever it is,
+  renaming it when you renamed the copy, and link every playlist they write so imports
+  do not copy it back. Existing `Mixxx` and `Rekordbox` folders are kept and linked by
+  the next import or export. The library database moves to schema version 10, after a
+  backup. See [importing from Mixxx](docs/guides/import-mixxx.md#playlists-and-crates).
 - Importing from Mixxx now moves cue, loop and grid times of MP3 with a LAME Info frame
   25 ms earlier (1105 samples), onto the file's timeline. Libraries from earlier
   versions keep their times until the next import from Mixxx, and exports to Mixxx

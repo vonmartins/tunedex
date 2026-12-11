@@ -1,19 +1,20 @@
 """Importing a library read by an adapter into tunedex's library.
 
 Tracks are matched by normalized path and merged three ways, with what the last import
-from the same source read as the base. The source's playlists live in one folder that
-the source owns: imports replace its contents and leave every other node alone.
+from the same source read as the base. The source's playlists are copied into tunedex
+once, each linked to the item it came from: later imports copy only items with no link,
+and never change a copy.
 """
 
 import dataclasses
 import datetime
 import os
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from tunedex.adapters.contract import Adapter, Capabilities, ReadOptions
+from tunedex.adapters.contract import Adapter, Capabilities, ReadOptions, ReadResult, path_keys
 from tunedex.adapters.losses import TRACK_FIELDS, display_name
 from tunedex.adapters.pathmap import PathMapping
 from tunedex.model.encoding import to_json
@@ -22,7 +23,7 @@ from tunedex.model.library import Library
 from tunedex.model.playlist import Folder, Node, Playlist
 from tunedex.model.track import FILE_TIMELINE, Track
 from tunedex.model.unmapped import JSONValue
-from tunedex.planning.diff import added_fields, diff_export, diff_tracks
+from tunedex.planning.diff import added_fields, diff_tracks
 from tunedex.planning.model import (
     FieldChange,
     FieldConflict,
@@ -32,23 +33,22 @@ from tunedex.planning.model import (
 )
 from tunedex.planning.relocating import Progress, find_files, report
 from tunedex.planning.selection import target_name
-from tunedex.planning.tree import NodePath, by_path, kind_of
+from tunedex.planning.tree import NodePath, kind_of
 from tunedex.sources.merge import FieldDisagreement, merge_fields
 from tunedex.store import Store
 from tunedex.store.operations import (
     AddImportedTrack,
+    CopyNodes,
     ImportOperation,
     JoinSourceItem,
+    LinkNodes,
     RecordSourceValues,
     RegisterSource,
-    ReplaceSourceFolder,
     UpdateImportedTrack,
 )
 from tunedex.timing.apply import found_elsewhere, legacy_offset, rebased, recorded
 from tunedex.timing.convert import move_values
 from tunedex.timing.report import TimingReport
-
-_NO_TRACK_DIFF = Capabilities(track_fields=frozenset(), folders=True)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -226,11 +226,8 @@ def plan_import(
             JoinSourceItem(source, read.keys.get(item), joined_item.path_origin, into)
         )
 
-    folder_operation, nodes = _source_folder(
-        store, source, adapter, read.library, ids, library_tracks
-    )
-    if folder_operation is not None:
-        operations.append(folder_operation)
+    node_operations, nodes = _copy_new_nodes(store, source, adapter, read, ids, library_tracks)
+    operations.extend(node_operations)
     if operations:
         operations.insert(0, RegisterSource(source, now))
     return ImportPlan(
@@ -357,84 +354,144 @@ def _change(
     )
 
 
-def _source_folder(
+def _copy_new_nodes(
     store: Store,
     source: str,
     adapter: Adapter,
-    read: Library,
+    read: ReadResult,
     ids: Mapping[TrackId, TrackId],
     tracks: Mapping[TrackId, Track],
-) -> tuple[ReplaceSourceFolder | None, tuple[NodeChange, ...]]:
-    info = store.source(source)
-    current = None
-    if info is not None and info.root_node_id is not None:
-        current_node = store.get_node(info.root_node_id)
-        current = current_node if isinstance(current_node, Folder) else None
-    if current is None and not read.playlists:
-        return None, ()  # a source without playlists, such as beets, gets no folder
-    read = _without_own_playlists(store, source, read, current)
-    name = current.name if current is not None else _free_name(store, adapter)
-    known = {} if current is None else by_path(Library(tracks=tracks, playlists=(current,)))
+) -> tuple[list[ImportOperation], tuple[NodeChange, ...]]:
+    """Copy the source's playlists, crates and folders that have no link yet.
 
-    def rebuild(node: Node, path: NodePath) -> Node:
-        old = known.get(path)
-        node_id = old.node.id if old is not None and kind_of(old.node) == kind_of(node) else None
-        node_id = node_id or new_node_id()
+    A copy goes into the copy of its read parent while that exists, or else into the
+    source's folder, made when the source has none. Linked items, dismissed ones
+    included, are left alone, and so are playlists tunedex exported there.
+    """
+    keys = {**path_keys(read.library.playlists), **read.node_keys}
+    placed = {node.id: path for path, node in _nodes(tuple(store.children()))}
+    info = store.source(source)
+    root_id = None if info is None else info.root_node_id
+    operations: list[ImportOperation] = []
+    links: dict[str, NodeId | None] = dict(store.node_links(source))
+    if not links and root_id is not None:
+        root = store.get_node(root_id)
+        if isinstance(root, Folder):
+            adopted = adopt_folder(root, read.library, keys, adapter.name)
+            if adopted:
+                operations.append(LinkNodes(source, adopted))
+                links.update(adopted)
+    exported = set(store.sync_paths(source).values())
+
+    def copy(node: Node, path: NodePath, new_links: dict[str, NodeId]) -> Node:
+        node_id = new_node_id()
+        new_links[keys[node.id]] = node_id
         if isinstance(node, Folder):
-            children = tuple(rebuild(c, (*path, c.name)) for c in node.children)
+            children = tuple(
+                copy(child, (*path, child.name), new_links)
+                for child in node.children
+                if keys[child.id] not in links and (*path, child.name) not in exported
+            )
             return dataclasses.replace(node, id=node_id, children=children)
         if isinstance(node, Playlist):
             entries = tuple(ids[e] for e in node.entries if e in ids)  # skipped tracks drop out
             return dataclasses.replace(node, id=node_id, entries=entries)
         return dataclasses.replace(node, id=node_id)
 
-    folder = Folder(
-        id=current.id if current is not None else new_node_id(),
-        name=name,
-        children=tuple(rebuild(c, (name, c.name)) for c in read.playlists),
-        unmapped={} if current is None else current.unmapped,
-    )
-    if folder == current:
-        return None, ()
-    before = Library(tracks=tracks, playlists=() if current is None else (current,))
-    after = Library(tracks=tracks, playlists=(folder,))
-    nodes, _, _ = diff_export(before, after, None, _NO_TRACK_DIFF)
-    remaining = by_path(after)
-    removed = tuple(
-        NodeChange(change="removed", path=path, kind=kind_of(placed.node))
-        for path, placed in by_path(before).items()
-        if path not in remaining
-    )
-    return ReplaceSourceFolder(source, folder), (*nodes, *removed)
+    new_folder: Folder | None = None
+    if root_id is None or root_id not in placed:
+        root_id = None
+    placements: list[tuple[NodeId, Node]] = []
+    new_links: dict[str, NodeId] = {}
+    changes: list[NodeChange] = []
 
-
-def _without_own_playlists(
-    store: Store, source: str, read: Library, folder: Folder | None
-) -> Library:
-    """``read`` without the playlists tunedex exported there from nodes outside ``folder``."""
-    inside: set[NodeId] = set()
-    pending: list[Node] = [] if folder is None else [folder]
-    while pending:
-        node = pending.pop()
-        inside.add(node.id)
-        if isinstance(node, Folder):
-            pending.extend(node.children)
-    own = {path for node_id, path in store.sync_paths(source).items() if node_id not in inside}
-    if not own:
-        return read
-
-    def keep(nodes: tuple[Node, ...], path: NodePath) -> tuple[Node, ...]:
-        kept: list[Node] = []
-        for node in nodes:
+    def visit(children: tuple[Node, ...], parent: NodeId | None, path: NodePath) -> None:
+        nonlocal new_folder, root_id
+        for node in children:
             inner = (*path, node.name)
-            if inner in own:
+            key = keys[node.id]
+            if key in links:
+                if isinstance(node, Folder):
+                    copy_id = links[key]
+                    visit(node.children, copy_id if copy_id in placed else None, inner)
                 continue
-            if isinstance(node, Folder):
-                node = dataclasses.replace(node, children=keep(node.children, inner))
-            kept.append(node)
-        return tuple(kept)
+            if inner in exported:
+                continue  # written there by an export of tunedex
+            if parent is not None:
+                target = parent
+            elif root_id is not None:
+                target = root_id
+            else:
+                new_folder = Folder(name=_free_name(store, adapter))
+                target = root_id = new_folder.id
+                placed[target] = (new_folder.name,)
+            copied = copy(node, inner, new_links)
+            placements.append((target, copied))
+            changes.extend(_added(copied, placed[target], tracks))
 
-    return dataclasses.replace(read, playlists=keep(read.playlists, ()))
+    visit(read.library.playlists, None, ())
+    if placements:
+        operations.append(CopyNodes(source, tuple(placements), new_links, new_folder))
+    if new_folder is not None:
+        changes.insert(0, NodeChange(change="added", path=(new_folder.name,), kind="folder"))
+    return operations, tuple(changes)
+
+
+def _added(node: Node, parent: NodePath, tracks: Mapping[TrackId, Track]) -> list[NodeChange]:
+    """A copied node and everything in it, as added node changes."""
+    path = (*parent, node.name)
+    entries = (
+        tuple(tracks[e].path for e in node.entries if e in tracks)
+        if isinstance(node, Playlist)
+        else ()
+    )
+    changes = [NodeChange(change="added", path=path, kind=kind_of(node), entries_added=entries)]
+    if isinstance(node, Folder):
+        for child in node.children:
+            changes.extend(_added(child, path, tracks))
+    return changes
+
+
+def adopt_folder(
+    root: Folder, read: Library, keys: Mapping[NodeId, str], adapter: str
+) -> dict[str, NodeId]:
+    """Link the nodes of a source folder made before copies existed to the read items.
+
+    A read node matches the node at the same path inside ``root`` of the same kind, or
+    first, the node carrying the same id of the adapter in its unmapped data.
+    """
+    inside = list(_nodes(root.children))
+    by_place = {(path, kind_of(node)): node.id for path, node in inside}
+    by_item = {
+        (kind_of(node), path[:-1], item): node.id
+        for path, node in inside
+        if (item := _item_id(node, adapter)) is not None
+    }
+    adopted: dict[str, NodeId] = {}
+    taken: set[NodeId] = set()
+    for path, node in _nodes(read.playlists):
+        kind = kind_of(node)
+        item = _item_id(node, adapter)
+        found = by_item.get((kind, path[:-1], item)) if item is not None else None
+        found = found or by_place.get((path, kind))
+        if found is not None and found not in taken:
+            adopted[keys[node.id]] = found
+            taken.add(found)
+    return adopted
+
+
+def _nodes(nodes: tuple[Node, ...], parent: NodePath = ()) -> Iterator[tuple[NodePath, Node]]:
+    """Every node in tree order, with its path of names."""
+    for node in nodes:
+        path = (*parent, node.name)
+        yield path, node
+        if isinstance(node, Folder):
+            yield from _nodes(node.children, path)
+
+
+def _item_id(node: Node, adapter: str) -> JSONValue:
+    data = node.unmapped.get(adapter)
+    return data.get("id") if isinstance(data, dict) else None
 
 
 def _free_name(store: Store, adapter: Adapter) -> str:

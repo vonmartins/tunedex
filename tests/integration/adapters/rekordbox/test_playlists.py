@@ -109,3 +109,23 @@ def test_no_playlists(tmp_path: Path) -> None:
     )
 
     assert REKORDBOX.read(path).library.playlists == ()
+
+
+def test_node_keys_are_paths(tmp_path: Path) -> None:
+    xml = RekordboxXml()
+    xml.nodes = [
+        folder("tunedex", playlist("tunedextest", []), playlist("tunedextest", [])),
+        playlist("Lista sin título", []),
+    ]
+
+    result = REKORDBOX.read(xml.write(tmp_path / "rekordbox.xml"))
+
+    tunedex, empty = result.library.playlists
+    assert isinstance(tunedex, Folder)
+    first, second = tunedex.children
+    assert dict(result.node_keys) == {
+        tunedex.id: "tunedex",
+        first.id: "tunedex/tunedextest",
+        second.id: "tunedex/tunedextest#2",
+        empty.id: "Lista sin título",
+    }

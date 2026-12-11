@@ -68,7 +68,7 @@ def list_tracks(
             missing=missing,
         )
         with home_of(ctx).engine() as engine:
-            tracks = query.select(
+            rows = query.select_rows(
                 engine.store,
                 tracks=selected.tracks,
                 where=selected.where,
@@ -80,8 +80,9 @@ def list_tracks(
                 missing=selected.missing,
                 sort=None if sort is None else query.Sort(sort, descending),
             )
+    tracks = [t for t, _ in rows]
     if as_json:
-        document = documents.tracks_document(tracks)
+        document = documents.tracks_document(tracks, [p for _, p in rows])
         typer.echo(json.dumps(document, ensure_ascii=False, indent=2))
         return
     _console.echo_rows(_track_table(tracks))

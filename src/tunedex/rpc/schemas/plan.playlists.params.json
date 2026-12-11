@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.playlists.params.json",
+  "title": "Plan edits of the playlist tree: create, add, remove, reorder, rename, move, delete and rules, as one change with one snapshot. Errors name the operation by its index.",
+  "type": "object",
+  "properties": {
+    "operations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "enum": [
+              "create",
+              "add",
+              "remove",
+              "reorder",
+              "rename",
+              "move",
+              "delete",
+              "rules"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "folder",
+              "playlist",
+              "smartlist"
+            ],
+            "description": "create: the kind."
+          },
+          "name": {
+            "type": "string",
+            "description": "create, rename: the name.",
+            "minLength": 1
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "create, move: the folder's id or path; null for the top."
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "create, move: the place among siblings; add: the entry position. Last when left out."
+          },
+          "match": {
+            "enum": [
+              "all",
+              "any"
+            ],
+            "description": "create, rules: a smartlist's match."
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "object"
+              ],
+              "description": "A where expression such as bpm>=128, or {field, op, values}."
+            },
+            "description": "create, rules: a smartlist's rules."
+          },
+          "playlist": {
+            "type": "string",
+            "description": "add, remove, reorder: the playlist's id or path.",
+            "minLength": 1
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "The track's id or the path of its file.",
+              "minLength": 1
+            },
+            "description": "add: the tracks, in order."
+          },
+          "unique": {
+            "type": "boolean",
+            "description": "add: skip tracks the playlist already holds."
+          },
+          "positions": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "remove, reorder: entry positions, from 0."
+          },
+          "to": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "reorder: where the first moved entry lands in the result."
+          },
+          "node": {
+            "type": "string",
+            "description": "rename, move, delete: the node's id or path.",
+            "minLength": 1
+          },
+          "smartlist": {
+            "type": "string",
+            "description": "rules: the smartlist's id or path.",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "op"
+        ],
+        "additionalProperties": false,
+        "description": "One edit; each op takes only its own fields."
+      },
+      "minItems": 1,
+      "description": "The edits, run in order, each on the tree the earlier ones leave."
+    }
+  },
+  "required": [
+    "operations"
+  ],
+  "additionalProperties": false
+}

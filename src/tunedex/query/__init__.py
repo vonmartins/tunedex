@@ -1,6 +1,8 @@
 """Browsing the library without changing it."""
 
 from tunedex.query.browse import (
+    NodeView,
+    RuleView,
     Selection,
     Sort,
     Status,
@@ -10,9 +12,11 @@ from tunedex.query.browse import (
     find_track,
     in_playlists,
     playlist_tree,
+    playlist_view,
     present,
     select,
     select_page,
+    select_rows,
     select_tracks,
     status,
     track_view,
@@ -20,6 +24,8 @@ from tunedex.query.browse import (
 from tunedex.query.where import parse_where
 
 __all__ = [
+    "NodeView",
+    "RuleView",
     "Selection",
     "Sort",
     "Status",
@@ -30,9 +36,11 @@ __all__ = [
     "in_playlists",
     "parse_where",
     "playlist_tree",
+    "playlist_view",
     "present",
     "select",
     "select_page",
+    "select_rows",
     "select_tracks",
     "status",
     "track_view",

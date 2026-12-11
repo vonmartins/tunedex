@@ -25,10 +25,17 @@ def target_name(adapter: str, location: Path) -> str:
 
 
 def resolve_paths(library: Library, paths: Iterable[str]) -> frozenset[NodeId]:
-    """Ids of the nodes at ``paths`` such as ``Techno/Peak`` (exact, case-sensitive names)."""
+    """Ids of the nodes at ``paths`` such as ``Techno/Peak`` (exact, case-sensitive names).
+
+    A text that is a node's id names that node, before it is read as a path.
+    """
     nodes = by_path(library)
+    known_ids = {str(p.node.id): p.node.id for p in walk(library)}
     ids: set[NodeId] = set()
     for text in paths:
+        if text.strip().lower() in known_ids:
+            ids.add(known_ids[text.strip().lower()])
+            continue
         path = tuple(part for part in text.strip("/").split("/") if part)
         placed = nodes.get(path)
         if placed is None:

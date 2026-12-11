@@ -11,7 +11,7 @@ from tunedex.adapters.mixxx import MixxxAdapter
 from tunedex.model.cue import CueKind
 from tunedex.model.playlist import Folder, Playlist
 from tunedex.model.track import Track
-from tunedex.planning import Engine, StaleTargetError, assume_yes, render_text, to_json
+from tunedex.planning import Engine, StaleTargetError, assume_yes
 from tunedex.planning.selection import target_name
 from tunedex.snapshots import SnapshotStore
 from tunedex.store import Store
@@ -178,7 +178,7 @@ def test_playlists_under_the_source_folder(
     ]
 
 
-def test_reimport_keeps_identifiers(engine: Engine, store: Store, mixxx: MixxxDatabase) -> None:
+def test_copy_not_changed_by_the_app(engine: Engine, store: Store, mixxx: MixxxDatabase) -> None:
     a, b = mixxx.add_track("/music/a.mp3"), mixxx.add_track("/music/b.mp3")
     peak = mixxx.add_playlist("Peak", [a])
     import_now(engine, mixxx)
@@ -191,16 +191,13 @@ def test_reimport_keeps_identifiers(engine: Engine, store: Store, mixxx: MixxxDa
     plan = engine.plan_import(MIXXX, mixxx.path)
     engine.apply(plan, assume_yes)
 
-    after = node_at(store, "Mixxx", "Playlists", "Peak")
-    assert isinstance(before, Playlist) and isinstance(after, Playlist)
-    assert after.id == before.id
-    assert len(after.entries) == 2
-    assert [(n.change, n.path, n.entries_added) for n in plan.nodes] == [
-        ("updated", ("Mixxx", "Playlists", "Peak"), ("/music/b.mp3",))
-    ]
+    assert node_at(store, "Mixxx", "Playlists", "Peak") == before
+    assert plan.nodes == ()
 
 
-def test_playlist_removed_in_the_source(engine: Engine, store: Store, mixxx: MixxxDatabase) -> None:
+def test_copy_kept_when_removed_in_the_app(
+    engine: Engine, store: Store, mixxx: MixxxDatabase
+) -> None:
     a = mixxx.add_track("/music/a.mp3")
     old = mixxx.add_playlist("Old", [a])
     mixxx.add_playlist("Kept", [a])
@@ -212,23 +209,19 @@ def test_playlist_removed_in_the_source(engine: Engine, store: Store, mixxx: Mix
     plan = engine.plan_import(MIXXX, mixxx.path)
     engine.apply(plan, assume_yes)
 
-    assert [(n.change, n.path) for n in plan.nodes] == [("removed", ("Mixxx", "Playlists", "Old"))]
-    assert "  - Mixxx/Playlists/Old (playlist)" in render_text(plan)
-    assert to_json(plan)["playlists"][0]["change"] == "removed"  # type: ignore[index]
+    assert plan.nodes == ()
     playlists = node_at(store, "Mixxx", "Playlists")
-    assert isinstance(playlists, Folder) and [c.name for c in playlists.children] == ["Kept"]
+    assert isinstance(playlists, Folder) and [c.name for c in playlists.children] == ["Old", "Kept"]
 
 
-def test_folder_recreated_after_deletion(
-    engine: Engine, store: Store, mixxx: MixxxDatabase
-) -> None:
+def test_deleted_copies_stay_deleted(engine: Engine, store: Store, mixxx: MixxxDatabase) -> None:
     mixxx.add_playlist("Peak", [mixxx.add_track("/music/a.mp3")])
     import_now(engine, mixxx)
     store.delete_node(store.children()[0].id)
 
-    import_now(engine, mixxx)
+    plan = engine.plan_import(MIXXX, mixxx.path)
 
-    assert isinstance(node_at(store, "Mixxx", "Playlists", "Peak"), Playlist)
+    assert plan.nodes == () and not store.children()
 
 
 def test_two_mixxx_databases(engine: Engine, store: Store, tmp_path: Path) -> None:

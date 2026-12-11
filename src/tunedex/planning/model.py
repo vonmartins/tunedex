@@ -59,7 +59,7 @@ class TrashFile:
 class NodeChange:
     """A playlist, smartlist or folder that is added, updated or removed.
 
-    Only imports remove nodes, and only inside the source's folder.
+    Imports only add nodes: copies of the source's playlists that have no link yet.
 
     Entries are normalized track paths. ``renamed_from`` is set only by formats whose
     nodes have stable ids.
@@ -108,6 +108,8 @@ class ExportAction:
         default_factory=dict[TrackId, Mapping[str, JSONValue]]
     )
     """Merge bases recorded on success, for targets that hold a collection."""
+    links: Mapping[str, NodeId] = field(default_factory=dict[str, NodeId])
+    """Items of the target linked to the nodes written there, recorded on success."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

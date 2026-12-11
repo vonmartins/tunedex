@@ -1114,6 +1114,17 @@
         "present": {
           "type": "boolean",
           "description": "Whether the file is on this computer."
+        },
+        "position": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The row's entry position in its playlist, from 0, when one playlist is listed sorted by position: then each entry is a row. Null otherwise."
         }
       },
       "required": [
@@ -1152,6 +1163,7 @@
         "path_origin",
         "play_count",
         "popularity",
+        "position",
         "present",
         "producer",
         "rating",
@@ -1171,6 +1183,10 @@
       "description": "A folder, playlist or smartlist; tracks is null for folders.",
       "type": "object",
       "properties": {
+        "id": {
+          "type": "string",
+          "description": "The node's id; it stays the same while the node exists, through renames and moves."
+        },
         "name": {
           "type": "string",
           "description": "The node's name."
@@ -1200,10 +1216,23 @@
         "path": {
           "type": "string",
           "description": "The path to give as a playlist filter, such as Sets/Friday."
+        },
+        "entries": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A playlist's entries, a repeated track counted each time; null for folders and smartlists."
         }
       },
       "required": [
         "depth",
+        "entries",
+        "id",
         "kind",
         "name",
         "path",

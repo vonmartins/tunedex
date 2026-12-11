@@ -10,8 +10,8 @@ from dataclasses import dataclass
 from typing import TypeAlias
 
 from tunedex.model.enrich import EnrichState
-from tunedex.model.ids import TrackId
-from tunedex.model.playlist import Folder
+from tunedex.model.ids import NodeId, TrackId
+from tunedex.model.playlist import Folder, Node
 from tunedex.model.track import Track
 from tunedex.model.unmapped import JSONValue
 from tunedex.store.file_state import FileState
@@ -120,14 +120,27 @@ class RecordEnrichState:
 
 
 @dataclass(frozen=True, slots=True)
-class ReplaceSourceFolder:
-    """Make the source's folder equal to ``folder``, keeping the ids of the nodes given.
+class CopyNodes:
+    """Playlists, crates and folders of a source copied into tunedex, and their links.
 
-    The folder is appended at the root when the source has none yet.
+    ``folder`` is a new folder for the source's copies, added at the root and recorded
+    as the source's folder. Each placement adds a node, with its subtree, as the last
+    child of its parent: a folder already in the library, ``folder``, or a node placed
+    before it. ``links`` map source item keys to the copied nodes.
     """
 
     source: str
-    folder: Folder
+    placements: tuple[tuple[NodeId, Node], ...]
+    links: Mapping[str, NodeId]
+    folder: Folder | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LinkNodes:
+    """Nodes already in the library linked to the items of a source."""
+
+    source: str
+    links: Mapping[str, NodeId]
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,7 +163,8 @@ ImportOperation: TypeAlias = (
     | UpdateImportedTrack
     | RecordSourceValues
     | RecordEnrichState
-    | ReplaceSourceFolder
+    | CopyNodes
+    | LinkNodes
     | JoinSourceItem
 )
 
@@ -189,6 +203,23 @@ class IgnoreDuplicates:
     track_ids: frozenset[TrackId]
 
 
+@dataclass(frozen=True, slots=True)
+class ReplacePlaylists:
+    """Make ``nodes`` the whole playlist tree.
+
+    Nodes that remain, by id, keep their sync state, links to source items and source
+    folders; deleted ones lose them.
+    """
+
+    nodes: tuple[Node, ...]
+
+
 LibraryOperation: TypeAlias = (
-    ScanOperation | ImportOperation | RelocateTrack | EditTrack | MergeTracks | IgnoreDuplicates
+    ScanOperation
+    | ImportOperation
+    | RelocateTrack
+    | EditTrack
+    | MergeTracks
+    | IgnoreDuplicates
+    | ReplacePlaylists
 )

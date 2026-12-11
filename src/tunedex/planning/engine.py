@@ -15,11 +15,13 @@ from typing import Any
 from send2trash import send2trash
 
 from tunedex import query
-from tunedex.adapters.contract import Adapter, ReadOptions, WriteOptions, WritePlan
+from tunedex.adapters.contract import Adapter, ReadOptions, WriteOptions, WritePlan, path_keys
 from tunedex.adapters.losses import display_name
 from tunedex.adapters.pathmap import PathMapping
 from tunedex.enrich.service import Services
+from tunedex.model.ids import NodeId
 from tunedex.model.library import Library
+from tunedex.model.playlist import Folder
 from tunedex.model.track import Track
 from tunedex.planning.deduplicating import Decision, Group, GroupKey, find_duplicates, plan_merge
 from tunedex.planning.diff import diff_export, diff_scan
@@ -33,7 +35,7 @@ from tunedex.planning.errors import (
 )
 from tunedex.planning.exporting import export_bases, merge_export, target_paths
 from tunedex.planning.fixing import plan_fix
-from tunedex.planning.importing import plan_import
+from tunedex.planning.importing import adopt_folder, plan_import
 from tunedex.planning.model import (
     LIBRARY_TARGET,
     RENAMES_TARGET,
@@ -49,6 +51,7 @@ from tunedex.planning.model import (
     TagWriteAction,
     TrashFile,
 )
+from tunedex.planning.playlists import PlaylistOperation, edit_playlists
 from tunedex.planning.relocating import Progress, plan_relocate
 from tunedex.planning.renames import plan_renames
 from tunedex.planning.selection import covered, fingerprints, modified, resolve_paths, target_name
@@ -63,7 +66,7 @@ from tunedex.snapshots.manifest import Rename
 from tunedex.snapshots.moves import move_file, name_free
 from tunedex.sources.folder_scan import quick_hash, scan_folder
 from tunedex.store import FileState, Store, StoreError
-from tunedex.store.operations import RefreshState, RelocateTrack
+from tunedex.store.operations import RefreshState, RelocateTrack, ReplacePlaylists
 from tunedex.tagwrite.writer import write_tags
 from tunedex.timing.apply import legacy_onto_file_timeline
 from tunedex.timing.report import TimingReport
@@ -257,6 +260,26 @@ class Engine:
             tracks=edited.tracks,
         )
 
+    def plan_playlists(self, operations: Sequence[PlaylistOperation]) -> Plan:
+        """Plan ``operations`` on the playlist tree, run in order, as one library change.
+
+        An operation that does not fit raises an error naming its index.
+        """
+        revision = self.store.revision()
+        library = self.store.load_library()
+        paths = {track_id: track.path for track_id, track in library.tracks.items()}
+        edit = edit_playlists(library.playlists, operations, paths)
+        count = len(operations)
+        return Plan(
+            target=LIBRARY_TARGET,
+            title=f"edit playlists ({count} operation{'' if count == 1 else 's'})",
+            action=LibraryAction(
+                operations=(ReplacePlaylists(edit.nodes),) if edit.changes else (),
+                base_revision=revision,
+            ),
+            nodes=edit.changes,
+        )
+
     def find_duplicates(self, under: str | os.PathLike[str] | None = None) -> tuple[Group, ...]:
         """The library's duplicate groups, each with its suggested track first. Read-only.
 
@@ -362,7 +385,8 @@ class Engine:
         elif modified_only:
             selection = modified(library, capabilities, self.store.sync_state(target))
 
-        current, read_warnings = self._read_target(adapter, location, path_mapping)
+        current, read_warnings, node_keys = self._read_target(adapter, location, path_mapping)
+        adopted = self._adopted(target, adapter, current, node_keys)
         bases = self.store.source_values(target) if capabilities.collection else {}
         # Only targets holding a collection have track data of their own to respect.
         merge = merge_export(
@@ -371,11 +395,11 @@ class Engine:
         if selection is not None and not selection:
             write_plan = WritePlan(adapter=adapter.name, location=location)
         else:
-            source = self.store.source(target)
+            links = {**self.store.node_links(target), **adopted}
             options = WriteOptions(
                 path_mapping=path_mapping,
                 selection=selection,
-                source_root=None if source is None else source.root_node_id,
+                node_links={node: key for key, node in links.items() if node is not None},
             )
             write_plan = adapter.plan_write(merge.library, location, options)
         view = write_plan.view
@@ -393,6 +417,7 @@ class Engine:
                 write_plan=write_plan,
                 fingerprints=fingerprints(library, capabilities, written),
                 target_paths={} if view is None else target_paths(library, view),
+                links={**adopted, **{key: node for node, key in write_plan.node_keys.items()}},
                 source_values=(
                     export_bases(library, view, bases, merge, capabilities)
                     if view is not None and capabilities.collection
@@ -465,20 +490,32 @@ class Engine:
         self, selection: query.Selection | None, under: str | os.PathLike[str] | None
     ) -> tuple[list[Track], query.Selection]:
         """The tracks ``selection`` and ``under`` select together, and that selection."""
-        folder = None if under is None else Path(under).absolute()
-        chosen = (selection or query.Selection()).within(folder)
-        if chosen.under is not None:
-            chosen = dataclasses.replace(chosen, under=Path(chosen.under).absolute())
+        chosen = (selection or query.Selection()).within(under)
         library = None if chosen.only_under or chosen.empty else self.store.load_library()
         return query.select_tracks(self.store, chosen, library=library), chosen
 
+    def _adopted(
+        self, target: str, adapter: Adapter, current: Library, keys: Mapping[NodeId, str]
+    ) -> dict[str, NodeId]:
+        """Links for the source folder of an earlier version, which has none yet."""
+        source = self.store.source(target)
+        if source is None or source.root_node_id is None or self.store.node_links(target):
+            return {}
+        root = self.store.get_node(source.root_node_id)
+        if not isinstance(root, Folder):
+            return {}
+        return adopt_folder(root, current, keys, adapter.name)
+
     def _read_target(
         self, adapter: Adapter, location: Path, path_mapping: PathMapping
-    ) -> tuple[Library, tuple[str, ...]]:
+    ) -> tuple[Library, tuple[str, ...], dict[NodeId, str]]:
+        """The target as it is, its warnings, and the keys of its playlists and folders."""
         if not adapter.detect(location).matches:
-            return Library(), ()
+            return Library(), (), {}
         result = adapter.read(location, ReadOptions(path_mapping=path_mapping))
-        return result.library, tuple(f"reading the target: {w}" for w in result.warnings)
+        warnings = tuple(f"reading the target: {w}" for w in result.warnings)
+        keys = {**path_keys(result.library.playlists), **result.node_keys}
+        return result.library, warnings, keys
 
     # Applying
 
@@ -575,6 +612,7 @@ class Engine:
                 self._clock(),
                 target_paths=action.target_paths,
                 source_values=action.source_values,
+                links=action.links,
             )
         except StoreError as error:
             warnings = (f"the files were written but the sync state was not recorded ({error})",)

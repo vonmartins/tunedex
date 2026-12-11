@@ -11,12 +11,13 @@ from tunedex.model.encoding import to_json
 from tunedex.model.track import Track
 from tunedex.model.unmapped import JSONValue
 from tunedex.planning.deduplicating import Group
-from tunedex.query.browse import Status, TrackView, TreeNode, present
+from tunedex.query.browse import NodeView, Status, TrackView, TreeNode, present
 
 STATUS_FORMAT = "tunedex-status"
 TRACKS_FORMAT = "tunedex-tracks"
 TRACK_FORMAT = "tunedex-track"
 PLAYLISTS_FORMAT = "tunedex-playlists"
+PLAYLIST_FORMAT = "tunedex-playlist"
 DUPES_FORMAT = "tunedex-dupes"
 
 
@@ -47,15 +48,21 @@ def status_document(home: Path, library_exists: bool, summary: Status) -> dict[s
     }
 
 
-def tracks_document(tracks: Sequence[Track]) -> dict[str, JSONValue]:
-    """The tracks, each with whether its file is on this computer: only these are checked."""
-    listed: list[JSONValue] = [_listed(t) for t in tracks]
+def tracks_document(
+    tracks: Sequence[Track], positions: Sequence[int | None] = ()
+) -> dict[str, JSONValue]:
+    """The tracks, each with whether its file is on this computer: only these are checked.
+
+    ``positions`` are the rows' entry positions, for rows by playlist entry.
+    """
+    at = list(positions) or [None] * len(tracks)
+    listed: list[JSONValue] = [_listed(t, p) for t, p in zip(tracks, at, strict=True)]
     return {"format": TRACKS_FORMAT, "version": 1, "tracks": listed}
 
 
-def _listed(track: Track) -> dict[str, JSONValue]:
+def _listed(track: Track, position: int | None) -> dict[str, JSONValue]:
     document = cast("dict[str, JSONValue]", to_json(track))
-    return {**document, "present": present(track)}
+    return {**document, "present": present(track), "position": position}
 
 
 def track_document(view: TrackView) -> dict[str, JSONValue]:
@@ -71,6 +78,10 @@ def track_document(view: TrackView) -> dict[str, JSONValue]:
 
 def playlists_document(tree: Sequence[TreeNode]) -> dict[str, JSONValue]:
     return {"format": PLAYLISTS_FORMAT, "version": 1, "nodes": [to_json(node) for node in tree]}
+
+
+def playlist_document(view: NodeView) -> dict[str, JSONValue]:
+    return {"format": PLAYLIST_FORMAT, "version": 1, "node": to_json(view)}
 
 
 def dupes_document(groups: Sequence[Group]) -> dict[str, JSONValue]:

@@ -21,7 +21,7 @@ Playlists = Annotated[
     typer.Option(
         "--playlist",
         "-p",
-        help="Playlist or folder path such as Techno/Peak; repeatable.",
+        help="Playlist or folder path such as Techno/Peak, or its id; repeatable.",
         show_default=False,
     ),
 ]

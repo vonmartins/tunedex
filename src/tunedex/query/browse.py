@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeAlias
 
 from tunedex.model.errors import ValidationError
 from tunedex.model.ids import TrackId
@@ -14,12 +14,14 @@ from tunedex.model.library import Library
 from tunedex.model.paths import normalize_path
 from tunedex.model.playlist import Folder, Playlist, Smartlist
 from tunedex.model.track import Track
+from tunedex.model.unmapped import JSONValue
 from tunedex.planning.deduplicating import find_duplicates
-from tunedex.planning.errors import InvalidArgumentError
+from tunedex.planning.errors import InvalidArgumentError, UnknownPlaylistError
 from tunedex.planning.model import NodeKind
 from tunedex.planning.selection import resolve_paths
 from tunedex.planning.tree import kind_of, show_path, walk
 from tunedex.query.search import matcher as search_matcher
+from tunedex.query.where import rule_where
 from tunedex.rules.conditions import Condition, field_kind, from_rule, holds
 from tunedex.rules.errors import RuleError
 from tunedex.snapshots import Snapshot, SnapshotStore
@@ -52,6 +54,8 @@ class TrackPage:
     total: int
     duration_us: int = 0
     """The summed length of the whole selection; tracks without a length count as 0."""
+    positions: tuple[int | None, ...] = ()
+    """Each row's entry position in its playlist, for rows by entry; else None per row."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -221,7 +225,7 @@ def select_page(
         raise ValueError(f"offset must be 0 or more, got {offset}")
     if limit is not None and limit < 1:
         raise ValueError(f"limit must be 1 or more, got {limit}")
-    chosen = select(
+    rows = select_rows(
         store,
         tracks=tracks,
         where=where,
@@ -235,8 +239,58 @@ def select_page(
         library=library,
     )
     end = None if limit is None else offset + limit
-    duration = sum(t.duration_us or 0 for t in chosen)
-    return TrackPage(tuple(chosen[offset:end]), len(chosen), duration)
+    duration = sum(t.duration_us or 0 for t, _ in rows)
+    page = rows[offset:end]
+    return TrackPage(tuple(t for t, _ in page), len(rows), duration, tuple(p for _, p in page))
+
+
+Row: TypeAlias = tuple[Track, int | None]
+"""A selected track, with its entry position when rows are by playlist entry."""
+
+
+def select_rows(
+    store: Store,
+    *,
+    tracks: Sequence[str] | None = None,
+    where: Sequence[Condition] = (),
+    any_of: Sequence[Condition] = (),
+    search: str | None = None,
+    under: str | os.PathLike[str] | None = None,
+    playlists: Sequence[str] = (),
+    sources: Sequence[str] = (),
+    missing: bool = False,
+    sort: Sort | None = None,
+    library: Library | None = None,
+) -> list[Row]:
+    """The rows of ``select``: one per track, or per entry with the ``position`` sort.
+
+    Sorted by ``position``, every entry of the one playlist whose track ``select`` keeps
+    is a row, a repeated track once per entry, with its entry position from 0.
+    """
+    if sort is not None and sort.field == POSITION:
+        library = library or store.load_library()
+    chosen = select(
+        store,
+        tracks=tracks,
+        where=where,
+        any_of=any_of,
+        search=search,
+        under=under,
+        playlists=playlists,
+        sources=sources,
+        missing=missing,
+        sort=sort,
+        library=library,
+    )
+    if sort is None or sort.field != POSITION or library is None:
+        return [(t, None) for t in chosen]
+    kept = {t.id: t for t in chosen}
+    rows: list[Row] = [
+        (kept[track_id], index)
+        for index, track_id in enumerate(_playlist(library, playlists).entries)
+        if track_id in kept
+    ]
+    return rows[::-1] if sort.descending else rows
 
 
 def _named_tracks(store: Store, refs: Sequence[str]) -> set[TrackId]:
@@ -262,14 +316,19 @@ def _source_tracks(store: Store, names: Sequence[str]) -> set[TrackId]:
 
 def _positions(library: Library, playlists: Sequence[str]) -> dict[TrackId, int]:
     """Each track's first index in the one playlist at ``playlists``."""
+    order: dict[TrackId, int] = {}
+    for index, track_id in enumerate(_playlist(library, playlists).entries):
+        order.setdefault(track_id, index)
+    return order
+
+
+def _playlist(library: Library, playlists: Sequence[str]) -> Playlist:
+    """The one playlist ``playlists`` names, for the ``position`` sort."""
     if len(playlists) == 1:
         (node_id,) = resolve_paths(library, playlists)
         node = next(p.node for p in walk(library) if p.node.id == node_id)
         if isinstance(node, Playlist):
-            order: dict[TrackId, int] = {}
-            for index, track_id in enumerate(node.entries):
-                order.setdefault(track_id, index)
-            return order
+            return node
     raise RuleError("the sort field position needs exactly one playlist, not a smartlist or folder")
 
 
@@ -400,12 +459,16 @@ def status(store: Store, snapshots: SnapshotStore) -> Status:
 class TreeNode:
     """A folder, playlist or smartlist in the playlist tree."""
 
+    id: str
+    """Stays the same while the node exists, through renames and moves."""
     name: str
     kind: NodeKind
     depth: int
     tracks: int | None
     """Tracks in a playlist or selected by a smartlist; ``None`` for folders."""
     path: str
+    entries: int | None = None
+    """A playlist's entries, a repeated track counted each time; ``None`` for others."""
 
 
 def playlist_tree(store: Store) -> list[TreeNode]:
@@ -413,6 +476,7 @@ def playlist_tree(store: Store) -> list[TreeNode]:
     library = store.load_library()
     return [
         TreeNode(
+            id=str(placed.node.id),
             name=placed.node.name,
             kind=kind_of(placed.node),
             depth=len(placed.ancestors),
@@ -420,6 +484,57 @@ def playlist_tree(store: Store) -> list[TreeNode]:
             if isinstance(placed.node, Folder)
             else len(set(_entries(library, placed.node))),
             path=show_path(placed.path),
+            entries=len(placed.node.entries) if isinstance(placed.node, Playlist) else None,
         )
         for placed in walk(library)
     ]
+
+
+@dataclass(frozen=True, slots=True)
+class RuleView:
+    """A smartlist rule, with the where expression that writes it when there is one."""
+
+    field: str
+    op: str
+    values: tuple[JSONValue, ...]
+    where: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class NodeView:
+    """One folder, playlist or smartlist; ``match`` and ``rules`` only for smartlists."""
+
+    id: str
+    name: str
+    kind: NodeKind
+    path: str
+    tracks: int | None
+    entries: int | None = None
+    match: str | None = None
+    rules: tuple[RuleView, ...] | None = None
+
+
+def playlist_view(store: Store, ref: str) -> NodeView:
+    """The node whose id or path is ``ref``; ``UnknownPlaylistError`` when there is none."""
+    library = store.load_library()
+    placed = list(walk(library))
+    found = next((p for p in placed if str(p.node.id) == ref.strip().lower()), None)
+    if found is None:
+        path = tuple(part for part in ref.strip("/").split("/") if part)
+        found = next((p for p in placed if p.path == path), None)
+    if found is None:
+        resolve_paths(library, [ref])  # raises with suggestions
+        raise UnknownPlaylistError(ref)
+    node = found.node
+    view = NodeView(
+        id=str(node.id),
+        name=node.name,
+        kind=kind_of(node),
+        path=show_path(found.path),
+        tracks=None if isinstance(node, Folder) else len(set(_entries(library, node))),
+        entries=len(node.entries) if isinstance(node, Playlist) else None,
+    )
+    if not isinstance(node, Smartlist):
+        return view
+    rules = tuple(RuleView(r.field, r.operator, r.values, rule_where(r)) for r in node.rules)
+    return dataclasses.replace(view, match=node.match.value, rules=rules)

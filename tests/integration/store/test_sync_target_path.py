@@ -6,7 +6,7 @@ from tunedex.model.playlist import Folder, Playlist
 from tunedex.model.track import Track
 from tunedex.store import Store
 from tunedex.store.migrations import bundled_migrations, schema_version
-from tunedex.store.operations import RegisterSource, ReplaceSourceFolder
+from tunedex.store.operations import CopyNodes, RegisterSource
 
 NOW = datetime.datetime(2026, 10, 28, 12, 0, tzinfo=datetime.UTC)
 TARGET = "mixxx-1a2b3c4d5e6f"
@@ -53,7 +53,7 @@ def test_existing_source_keeps_its_folder(tmp_path: Path) -> None:
     with Store.open(tmp_path / "library.db") as store:
         store.add_track(track)
         store.apply_operations(
-            [RegisterSource(TARGET, NOW), ReplaceSourceFolder(TARGET, folder)],
+            [RegisterSource(TARGET, NOW), CopyNodes(TARGET, (), {}, folder)],
             expected_revision=store.revision(),
         )
         store.record_sync(TARGET, {}, NOW, source_values={track.id: {"title": "B"}})

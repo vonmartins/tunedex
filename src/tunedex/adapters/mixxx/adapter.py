@@ -90,6 +90,7 @@ class MixxxAdapter:
             library=corrected.library,
             warnings=tuple(mixxx.warnings),
             keys=mixxx.keys,
+            node_keys=reader.node_keys(corrected.library.playlists),
             timing=corrected.corrections,
             offsets=offsets,
         )

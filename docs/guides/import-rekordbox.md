@@ -36,7 +36,7 @@ Rekordbox collections often hold the same song twice, for example once from `D:/
 - **Keys:** read in Rekordbox's alphanumeric notation (`8A`) or in musical notation (`Am`). tunedex shows them in Open Key or musical notation and keeps the original text.
 - **Cues:** hot cues with their pad, name and color, memory cues, loops and hot loops.
 - **Beat grids:** exactly as Rekordbox stores them, including grids with several markers. A grid tunedex cannot hold, for example one with two markers at the same position, is left out with a warning that names the track. The track's BPM is still imported.
-- **Playlists and folders:** they go into a `Rekordbox` folder in tunedex, keeping their tree. Each import replaces that folder; nothing else in tunedex is touched.
+- **Playlists and folders:** the first import copies them into a `Rekordbox` folder in tunedex, keeping their tree. The copies are tunedex's own: later imports never change them, and a copy you delete is not imported again. Playlists created in Rekordbox later are copied at the next import. Rekordbox's XML has no ids for playlists, so a playlist renamed in Rekordbox arrives as a new copy, and the earlier copy stays.
 - **Kept but not used:** Rekordbox's track id, the file kind and size, fade and load markers, and anything else tunedex does not know are kept with the track as [unmapped data](../explanation/adapters.md#unmapped-data).
 - **Only read:** the XML and your music files are never changed.
 
