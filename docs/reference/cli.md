@@ -75,7 +75,7 @@ $ tunedex list [OPTIONS]
 * `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
 * `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
 * `--under <path>`: Only the tracks under this folder.
-* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak; repeatable.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak, or its id; repeatable.
 * `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
 * `--missing`: Only tracks whose file is not on this computer.
 * `--sort <str>`: Order by this field, as in --where, or by position in the one --playlist.
@@ -200,7 +200,7 @@ $ tunedex shift [OPTIONS] {MS}
 * `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
 * `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
 * `--under <path>`: Only the tracks under this folder.
-* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak; repeatable.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak, or its id; repeatable.
 * `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
 * `--missing`: Only tracks whose file is not on this computer.
 * `--apply`: Apply the plan (asks for confirmation).
@@ -240,7 +240,7 @@ $ tunedex edit [OPTIONS]
 * `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
 * `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
 * `--under <path>`: Only the tracks under this folder.
-* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak; repeatable.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak, or its id; repeatable.
 * `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
 * `--missing`: Only tracks whose file is not on this computer.
 * `--apply`: Apply the plan (asks for confirmation).
@@ -277,7 +277,7 @@ $ tunedex fix [OPTIONS]
 * `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
 * `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
 * `--under <path>`: Only the tracks under this folder.
-* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak; repeatable.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak, or its id; repeatable.
 * `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
 * `--missing`: Only tracks whose file is not on this computer.
 * `--apply`: Apply the plan (asks for confirmation).
@@ -310,7 +310,7 @@ $ tunedex enrich [OPTIONS]
 * `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
 * `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
 * `--under <path>`: Only the tracks under this folder.
-* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak; repeatable.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak, or its id; repeatable.
 * `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
 * `--missing`: Only tracks whose file is not on this computer.
 * `--refresh`: Ask AcoustID and MusicBrainz again, ignoring the cache.
@@ -377,7 +377,7 @@ $ tunedex write-tags [OPTIONS]
 * `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
 * `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
 * `--under <path>`: Only the tracks under this folder.
-* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak; repeatable.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak, or its id; repeatable.
 * `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
 * `--missing`: Only tracks whose file is not on this computer.
 * `--apply`: Apply the plan (asks for confirmation).
@@ -411,7 +411,7 @@ $ tunedex rename [OPTIONS]
 * `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
 * `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
 * `--under <path>`: Only the tracks under this folder.
-* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak; repeatable.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak, or its id; repeatable.
 * `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
 * `--missing`: Only tracks whose file is not on this computer.
 * `--apply`: Apply the plan (asks for confirmation).
@@ -578,7 +578,7 @@ $ tunedex export m3u [OPTIONS] {FOLDER}
 
 **Options**:
 
-* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak; repeatable.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak, or its id; repeatable.
 * `--modified`: Only playlists changed since the last export there.
 * `--relative-paths`: Write track paths relative to each playlist file.
 * `--apply`: Apply the plan (asks for confirmation).
@@ -608,7 +608,7 @@ $ tunedex export mixxx [OPTIONS] [database]
 
 **Options**:
 
-* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak; repeatable.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak, or its id; repeatable.
 * `--modified`: Only playlists changed since the last export there.
 * `--apply`: Apply the plan (asks for confirmation).
 * `-y, --yes`: Do not ask for confirmation.

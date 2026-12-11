@@ -21,8 +21,9 @@ tunedex export mixxx --modified --apply            # only playlists changed sinc
 
 ## Playlists
 
-- Playlists from the `Mixxx` folder, the ones [imported from Mixxx](import-mixxx.md), go back to the playlist or crate they came from.
-- Other playlists become Mixxx playlists named after their path: `Techno/Peak` is written as `Techno / Peak`. They are not imported back as copies.
+- Playlists [copied from Mixxx](import-mixxx.md#playlists-and-crates) go back to the playlist or crate they came from, wherever they are in tunedex. If you renamed one, the Mixxx playlist or crate is renamed too. If it was deleted in Mixxx, it is created again.
+- Other playlists become Mixxx playlists named after their path: `Techno/Peak` is written as `Techno / Peak`. A new playlist inside the copy of `Mixxx/Crates` becomes a crate, named after its path below that folder.
+- Every playlist written is linked to its Mixxx list: later exports update the same list even after a rename in tunedex, and imports do not copy it back.
 
 ## Conflicts
 
