@@ -490,10 +490,7 @@ class Engine:
         self, selection: query.Selection | None, under: str | os.PathLike[str] | None
     ) -> tuple[list[Track], query.Selection]:
         """The tracks ``selection`` and ``under`` select together, and that selection."""
-        folder = None if under is None else Path(under).absolute()
-        chosen = (selection or query.Selection()).within(folder)
-        if chosen.under is not None:
-            chosen = dataclasses.replace(chosen, under=Path(chosen.under).absolute())
+        chosen = (selection or query.Selection()).within(under)
         library = None if chosen.only_under or chosen.empty else self.store.load_library()
         return query.select_tracks(self.store, chosen, library=library), chosen
 
