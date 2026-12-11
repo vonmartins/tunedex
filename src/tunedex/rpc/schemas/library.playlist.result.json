@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/library.playlist.result.json",
+  "title": "One folder, playlist or smartlist, with a smartlist's rules: the tunedex-playlist document.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "tunedex-playlist"
+    },
+    "version": {
+      "const": 1
+    },
+    "node": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "folder",
+            "playlist",
+            "smartlist"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "tracks": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Tracks of a playlist or smartlist."
+        },
+        "entries": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A playlist's entries; null for others."
+        },
+        "match": {
+          "anyOf": [
+            {
+              "enum": [
+                "all",
+                "any"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A smartlist's; null for others."
+        },
+        "rules": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string"
+                  },
+                  "op": {
+                    "type": "string"
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {}
+                  },
+                  "where": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The rule as a where expression; null when no where expression can write it."
+                  }
+                },
+                "required": [
+                  "field",
+                  "op",
+                  "values",
+                  "where"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A smartlist's rules; null for others."
+        }
+      },
+      "required": [
+        "entries",
+        "id",
+        "kind",
+        "match",
+        "name",
+        "path",
+        "rules",
+        "tracks"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "format",
+    "node",
+    "version"
+  ],
+  "additionalProperties": false
+}

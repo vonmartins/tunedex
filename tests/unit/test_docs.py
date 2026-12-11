@@ -18,12 +18,14 @@ import yaml
 from typer.testing import CliRunner
 
 import tunedex
+from tunedex import query
 from tunedex.cli import app
 from tunedex.cli._flow import fail
 from tunedex.errors import ERROR_CODES
 from tunedex.model.library import Library
 from tunedex.model.playlist import Folder, Playlist
 from tunedex.model.track import Track
+from tunedex.query import documents
 from tunedex.store import Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -298,6 +300,10 @@ def test_json_examples_have_the_fields_of_the_real_output(small_home: Path, tmp_
         document("playlists"),
         document("dupes"),
     ]
+    # Only tunedex rpc gives one node, as library.playlist.
+    with Store.open(small_home / "library.db") as store:
+        first = real[4]["nodes"][0]["id"]
+        real.append(documents.playlist_document(query.playlist_view(store, first)))
     snapshots = document("snapshot", "list")
     snapshot = snapshots["snapshots"][0]
     real += [

@@ -4,8 +4,10 @@ import pytest
 
 from tunedex.model.enrich import EnrichOutcome, EnrichState
 from tunedex.model.key import parse_open_key
+from tunedex.model.playlist import Rule
 from tunedex.model.track import Track
 from tunedex.query import parse_where
+from tunedex.query.where import rule_where, where_rule
 from tunedex.rules import RuleError
 
 
@@ -99,3 +101,44 @@ def test_unknown_enrich_outcome() -> None:
         parse_where("enrich=unknown")
     with pytest.raises(RuleError, match="operator 'contains' does not apply to enrich"):
         parse_where("enrich~recog")
+
+
+@pytest.mark.parametrize(
+    ("text", "rule"),
+    [
+        ("bpm>=128", Rule(field="bpm", operator="gte", values=(128,))),
+        ("bpm<127.5", Rule(field="bpm", operator="lt", values=(127.5,))),
+        ("genre=Techno", Rule(field="genre", operator="equals", values=("Techno",))),
+        ("genre!=Techno", Rule(field="genre", operator="not_equals", values=("Techno",))),
+        ("title~remix", Rule(field="title", operator="contains", values=("remix",))),
+        ("title!~edit", Rule(field="title", operator="not_contains", values=("edit",))),
+        ("bpm>120", Rule(field="bpm", operator="gt", values=(120,))),
+        ("bpm<=130", Rule(field="bpm", operator="lte", values=(130,))),
+        ("tags=peak", Rule(field="tags", operator="contains", values=("peak",))),
+        ("tags!=warmup", Rule(field="tags", operator="not_contains", values=("warmup",))),
+        ("comment=", Rule(field="comment", operator="empty")),
+        ("comment!=", Rule(field="comment", operator="not_empty")),
+    ],
+)
+def test_rule_round_trip(text: str, rule: Rule) -> None:
+    assert where_rule(text) == rule
+    assert rule_where(rule) == text
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        Rule(field="genre", operator="starts_with", values=("Tech",)),
+        Rule(field="genre", operator="in", values=("Techno", "House")),
+        Rule(field="title", operator="equals", values=(" padded",)),
+        Rule(field="title", operator="equals", values=("",)),
+        Rule(field="nope", operator="equals", values=("x",)),
+    ],
+)
+def test_rule_without_where(rule: Rule) -> None:
+    assert rule_where(rule) is None
+
+
+def test_where_rule_refused() -> None:
+    with pytest.raises(RuleError, match="bpm>=fast"):
+        where_rule("bpm>=fast")

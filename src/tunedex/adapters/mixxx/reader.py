@@ -9,6 +9,7 @@ import datetime
 import re
 import sqlite3
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -22,7 +23,7 @@ from tunedex.adapters.pathmap import PathMapping
 from tunedex.model.beatgrid import BeatGrid
 from tunedex.model.cue import Cue, CueKind
 from tunedex.model.errors import ValidationError
-from tunedex.model.ids import TrackId
+from tunedex.model.ids import NodeId, TrackId
 from tunedex.model.library import Library
 from tunedex.model.playlist import Folder, Node, Playlist
 from tunedex.model.track import Track
@@ -416,3 +417,20 @@ def _datetime(value: object) -> datetime.datetime | None:
 def _date(value: object) -> datetime.date | None:
     parsed = _datetime(value)
     return None if parsed is None else parsed.date()
+
+
+def node_keys(folders: Sequence[Node]) -> dict[NodeId, str]:
+    """``folder:Playlists`` and ``folder:Crates``, and ``playlist:<id>`` or ``crate:<id>``
+    for the lists in them, from their Mixxx ids."""
+    keys: dict[NodeId, str] = {}
+    for folder in folders:
+        if not isinstance(folder, Folder) or folder.name not in ("Playlists", "Crates"):
+            continue
+        keys[folder.id] = f"folder:{folder.name}"
+        kind = "playlist" if folder.name == "Playlists" else "crate"
+        for child in folder.children:
+            data = child.unmapped.get(NAME)
+            mixxx_id = data.get("id") if isinstance(data, dict) else None
+            if isinstance(mixxx_id, int):
+                keys[child.id] = f"{kind}:{mixxx_id}"
+    return keys

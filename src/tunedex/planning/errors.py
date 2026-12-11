@@ -18,11 +18,15 @@ class StaleTargetError(PlanError):
 class UnknownPlaylistError(PlanError):
     """No playlist or folder is at the given path; ``suggestions`` holds close names."""
 
-    def __init__(self, path: str, suggestions: Sequence[str] = ()) -> None:
+    def __init__(
+        self, path: str, suggestions: Sequence[str] = (), *, operation: int | None = None
+    ) -> None:
         self.path = path
         self.suggestions = tuple(suggestions)
+        self.operation = operation
         hint = f"; did you mean {', '.join(map(repr, suggestions))}?" if suggestions else ""
-        super().__init__(f"no playlist or folder at {path!r}{hint}")
+        where = "" if operation is None else f"operation {operation}: "
+        super().__init__(f"{where}no playlist or folder at {path!r}{hint}")
 
 
 class ApplyFailedError(PlanError):

@@ -173,3 +173,23 @@ def test_tracks_found_elsewhere_are_corrected_for_their_local_file(
     ((source, timing),) = [(s.name, store.source_timing(s.name)) for s in store.sources()]
     assert timing[track.id]["samples"] == 2210
     assert source.startswith("rekordbox-")
+
+
+def test_playlist_renamed_in_rekordbox_is_a_new_copy(
+    engine: Engine, store: Store, tmp_path: Path
+) -> None:
+    xml = RekordboxXml()
+    a = xml.add_track("/music/a.mp3", Name="A")
+    xml.nodes = [folder("tunedex", playlist("tunedextest", [a]))]
+    path = xml.write(tmp_path / "rekordbox.xml")
+    engine.apply(engine.plan_import(REKORDBOX, path), assume_yes)
+
+    xml.nodes = [folder("tunedex", playlist("test", [a]))]
+    xml.write(path)
+    engine.apply(engine.plan_import(REKORDBOX, path), assume_yes)
+
+    (source,) = store.children()
+    assert isinstance(source, Folder)
+    (sub,) = source.children
+    assert isinstance(sub, Folder)
+    assert [c.name for c in sub.children] == ["tunedextest", "test"]

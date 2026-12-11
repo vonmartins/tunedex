@@ -9,14 +9,14 @@ from support.store import old_database
 from tunedex.model.playlist import Folder, Playlist
 from tunedex.model.track import Track
 from tunedex.model.unmapped import JSONValue
-from tunedex.store import ConflictError, NotFoundError, Store
+from tunedex.store import NotFoundError, Store
 from tunedex.store.migrations import bundled_migrations, schema_version
 from tunedex.store.operations import (
     AddImportedTrack,
+    CopyNodes,
     LibraryOperation,
     RecordSourceValues,
     RegisterSource,
-    ReplaceSourceFolder,
     UpdateImportedTrack,
 )
 
@@ -27,7 +27,7 @@ SOURCE = "mixxx-1a2b3c4d5e6f"
 def imported(track: Track, folder: Folder, **values: JSONValue) -> list[LibraryOperation]:
     return [
         AddImportedTrack(track, SOURCE, {"title": track.title, **values}),
-        ReplaceSourceFolder(SOURCE, folder),
+        CopyNodes(SOURCE, (), {}, folder),
         RegisterSource(SOURCE, NOW),  # applied first wherever it is
     ]
 
@@ -65,7 +65,7 @@ def test_folder_recreated_after_deletion(store: Store) -> None:
     store.delete_node(store.children()[0].id)
     again = Folder(name="Mixxx")
 
-    store.apply_operations([RegisterSource(SOURCE, NOW), ReplaceSourceFolder(SOURCE, again)])
+    store.apply_operations([RegisterSource(SOURCE, NOW), CopyNodes(SOURCE, (), {}, again)])
 
     info = store.source(SOURCE)
     assert info is not None and info.root_node_id == again.id
@@ -84,7 +84,7 @@ def test_import_applied(store: Store) -> None:
             RegisterSource(SOURCE, NOW),
             AddImportedTrack(new, SOURCE, {"title": "New"}),
             UpdateImportedTrack(dataclasses.replace(old, bpm=128.0), SOURCE, {"bpm": 128.0}),
-            ReplaceSourceFolder(SOURCE, folder),
+            CopyNodes(SOURCE, (), {}, folder),
         ],
         expected_revision=revision,
     )
@@ -109,22 +109,12 @@ def test_replacing_keeps_ids_and_sync_state(store: Store) -> None:
         name="Mixxx",
         children=(Folder(id=folder.children[0].id, name="Playlists", children=(grown,)),),
     )
-    store.apply_operations([RegisterSource(SOURCE, NOW), ReplaceSourceFolder(SOURCE, replaced)])
+    store.update_node(replaced)
 
     assert store.get_node(peak.id) == grown
     assert store.sync_state("m3u-aaaaaaaaaaaa") == {peak.id: "f" * 64}
     info = store.source(SOURCE)
     assert info is not None and info.root_node_id == folder.id
-
-
-def test_folder_with_another_id_refused(store: Store) -> None:
-    track = Track(path_origin="/music/a.mp3", title="A")
-    store.apply_operations(imported(track, Folder(name="Mixxx")))
-
-    with pytest.raises(ConflictError):
-        store.apply_operations(
-            [RegisterSource(SOURCE, NOW), ReplaceSourceFolder(SOURCE, Folder(name="Mixxx"))]
-        )
 
 
 def test_stale_import(store: Store) -> None:

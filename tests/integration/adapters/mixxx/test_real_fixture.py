@@ -73,11 +73,11 @@ def test_real_database_rewritten_unchanged(tmp_path: Path) -> None:
     copy = tmp_path / "mixxxdb.sqlite"
     copy.write_bytes(FIXTURE.read_bytes())
     adapter = MixxxAdapter(running=lambda: False)
-    library = adapter.read(copy).library
-    root = Folder(name="Mixxx", children=library.playlists)
-    library = dataclasses.replace(library, playlists=(root,))
+    result = adapter.read(copy)
+    root = Folder(name="Mixxx", children=result.library.playlists)
+    library = dataclasses.replace(result.library, playlists=(root,))
 
-    write_plan = adapter.plan_write(library, copy, WriteOptions(source_root=root.id))
+    write_plan = adapter.plan_write(library, copy, WriteOptions(node_links=result.node_keys))
 
     assert write_plan.changes == ()
     assert write_plan.losses == ()

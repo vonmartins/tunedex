@@ -30,10 +30,12 @@ from tunedex.store.migrations import Migration
 from tunedex.store.operations import (
     AddImportedTrack,
     AddTrack,
+    CopyNodes,
     EditTrack,
     IgnoreDuplicates,
     JoinSourceItem,
     LibraryOperation,
+    LinkNodes,
     MarkMissing,
     MarkPresent,
     MergeTracks,
@@ -43,7 +45,7 @@ from tunedex.store.operations import (
     RefreshState,
     RegisterSource,
     RelocateTrack,
-    ReplaceSourceFolder,
+    ReplacePlaylists,
     UpdateImportedTrack,
     UpdateTrack,
 )
@@ -224,6 +226,8 @@ class Store:
 
     def _apply_operation(self, operation: LibraryOperation) -> None:
         match operation:
+            case ReplacePlaylists(nodes):
+                self._replace_playlists(nodes)
             case AddTrack(track, state):
                 self._insert_new_track(track)
                 self._put_file_state(state)
@@ -255,6 +259,10 @@ class Store:
             case RecordSourceValues(track_id, source, values, item_key, timing):
                 self._require_track(track_id)
                 self._put_source_values(source, track_id, values, item_key, timing)
+            case CopyNodes(source, placements, links, folder):
+                self._copy_nodes(source, placements, links, folder)
+            case LinkNodes(source, links):
+                self._put_node_links(source, links)
             case RecordEnrichState(track_id, state):
                 self._require_track(track_id)
                 self._db.execute(
@@ -262,8 +270,6 @@ class Store:
                     " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     _enrich_row(track_id, state),
                 )
-            case ReplaceSourceFolder(source, folder):
-                self._replace_source_folder(source, folder)
             case JoinSourceItem(source, item_key, path, into):
                 self._join_source_item(source, item_key, path, into)
             case RelocateTrack(track_id, path_origin):
@@ -410,25 +416,6 @@ class Store:
             ),
         )
 
-    def _replace_source_folder(self, source: str, folder: Folder) -> None:
-        info = self.source(source)
-        if info is None:
-            raise NotFoundError(f"source {source!r} is not registered")
-        if info.root_node_id is not None:
-            if info.root_node_id != folder.id:
-                raise ConflictError(f"the folder of source {source!r} has another id")
-            self._replace_node(folder)
-            return
-        self._check_entries(folder)
-        position = self._make_room(None, None)
-        try:
-            self._insert_nodes([(None, position, folder)])
-        except sqlite3.IntegrityError as error:
-            raise ConflictError(f"a node of {folder.name!r} already exists") from error
-        self._db.execute(
-            "UPDATE sources SET root_node_id = ? WHERE name = ?", (str(folder.id), source)
-        )
-
     # Import sources
 
     def source(self, name: str) -> SourceInfo | None:
@@ -511,6 +498,49 @@ class Store:
             (name,),
         ).fetchall()
         return {key: TrackId(uuid.UUID(track_id)) for key, track_id in rows}
+
+    def _copy_nodes(
+        self,
+        source: str,
+        placements: Sequence[tuple[NodeId, Node]],
+        links: Mapping[str, NodeId],
+        folder: Folder | None,
+    ) -> None:
+        if self.source(source) is None:
+            raise NotFoundError(f"source {source!r} is not registered")
+        if folder is not None:
+            self._check_entries(folder)
+            self._insert_nodes([(None, self._make_room(None, None), folder)])
+            self._db.execute(
+                "UPDATE sources SET root_node_id = ? WHERE name = ?", (str(folder.id), source)
+            )
+        for parent_id, node in placements:
+            self._check_parent(parent_id)
+            self._check_entries(node)
+            try:
+                self._insert_nodes([(parent_id, self._make_room(parent_id, None), node)])
+            except sqlite3.IntegrityError as error:
+                raise ConflictError(f"a node of {node.name!r} already exists") from error
+        self._put_node_links(source, links)
+
+    def node_links(self, name: str) -> dict[str, NodeId | None]:
+        """The node each item of source ``name`` is linked to; ``None`` once it was deleted."""
+        rows = self._db.execute(
+            "SELECT item_key, node_id FROM node_links WHERE source = ?", (name,)
+        ).fetchall()
+        return {key: None if node is None else NodeId(uuid.UUID(node)) for key, node in rows}
+
+    def _put_node_links(self, source: str, links: Mapping[str, NodeId]) -> None:
+        """Link items of ``source`` to nodes, replacing earlier links of either side."""
+        for key, node_id in links.items():
+            self._db.execute(
+                "DELETE FROM node_links WHERE source = ? AND node_id = ? AND item_key <> ?",
+                (source, str(node_id), key),
+            )
+            self._db.execute(
+                "INSERT OR REPLACE INTO node_links (source, item_key, node_id) VALUES (?, ?, ?)",
+                (source, key, str(node_id)),
+            )
 
     def _join_source_item(
         self, source: str, item_key: str | None, path: str, into: TrackId
@@ -610,6 +640,11 @@ class Store:
             " FROM sync_state WHERE node_id IN (SELECT id FROM subtree)",
             (str(node.id),),
         ).fetchall()
+        linked = self._db.execute(
+            f"{_SUBTREE} SELECT source, item_key, node_id"
+            " FROM node_links WHERE node_id IN (SELECT id FROM subtree)",
+            (str(node.id),),
+        ).fetchall()
         # The same goes for a source whose root folder is this node.
         roots = self._db.execute(
             "SELECT name FROM sources WHERE root_node_id = ?", (str(node.id),)
@@ -625,9 +660,76 @@ class Store:
             ((*synced_row, synced_row[1]) for synced_row in synced),
         )
         self._db.executemany(
+            "UPDATE node_links SET node_id = ? WHERE source = ? AND item_key = ?"
+            " AND EXISTS (SELECT 1 FROM playlist_nodes WHERE id = ?)",
+            ((node_id, source, key, node_id) for source, key, node_id in linked),
+        )
+        self._db.executemany(
             "UPDATE sources SET root_node_id = ? WHERE name = ?",
             ((str(node.id), name) for (name,) in roots),
         )
+
+    def _replace_playlists(self, nodes: Sequence[Node]) -> None:
+        for node in nodes:
+            self._check_entries(node)
+        synced = self._db.execute(
+            "SELECT target, node_id, fingerprint, synced_at, target_path FROM sync_state"
+        ).fetchall()
+        linked = self._db.execute(
+            "SELECT source, item_key, node_id FROM node_links WHERE node_id IS NOT NULL"
+        ).fetchall()
+        roots = self._db.execute(
+            "SELECT name, root_node_id FROM sources WHERE root_node_id IS NOT NULL"
+        ).fetchall()
+        self._db.execute("DELETE FROM playlist_nodes")
+        try:
+            self._insert_nodes((None, i, node) for i, node in enumerate(nodes))
+        except sqlite3.IntegrityError as error:
+            raise ConflictError(f"the playlist tree is not valid ({error})") from error
+        exists = "EXISTS (SELECT 1 FROM playlist_nodes WHERE id = ?)"
+        self._db.executemany(
+            "INSERT INTO sync_state (target, node_id, fingerprint, synced_at, target_path)"
+            f" SELECT ?, ?, ?, ?, ? WHERE {exists}",
+            ((*row, row[1]) for row in synced),
+        )
+        self._db.executemany(
+            f"UPDATE node_links SET node_id = ? WHERE source = ? AND item_key = ? AND {exists}",
+            ((node_id, source, key, node_id) for source, key, node_id in linked),
+        )
+        self._db.executemany(
+            f"UPDATE sources SET root_node_id = ? WHERE name = ? AND {exists}",
+            ((node_id, name, node_id) for name, node_id in roots),
+        )
+
+    def move_node(
+        self, node_id: NodeId, parent_id: NodeId | None, index: int | None = None
+    ) -> None:
+        """Move a node, with its subtree and id, under another folder or to the root."""
+        with self._write():
+            row = self._db.execute(
+                "SELECT parent_id, position FROM playlist_nodes WHERE id = ?", (str(node_id),)
+            ).fetchone()
+            if row is None:
+                raise NotFoundError(f"playlist node {node_id} does not exist")
+            self._check_parent(parent_id)
+            if (
+                parent_id is not None
+                and self._db.execute(
+                    f"{_SUBTREE} SELECT 1 FROM subtree WHERE id = ?", (str(node_id), str(parent_id))
+                ).fetchone()
+            ):
+                raise ConflictError("a folder cannot be moved into itself")
+            # Out of the way first: past every position, where no shift reaches it.
+            self._db.execute(
+                "UPDATE playlist_nodes SET parent_id = NULL, position = ("
+                " SELECT max(position) + 1 FROM playlist_nodes) WHERE id = ?",
+                (str(node_id),),
+            )
+            position = self._make_room(parent_id, index, moving=node_id)
+            self._db.execute(
+                "UPDATE playlist_nodes SET parent_id = ?, position = ? WHERE id = ?",
+                (None if parent_id is None else str(parent_id), position, str(node_id)),
+            )
 
     def delete_node(self, node_id: NodeId) -> None:
         """Delete a node; deleting a folder deletes everything below it."""
@@ -662,11 +764,13 @@ class Store:
         *,
         target_paths: Mapping[NodeId, Sequence[str]] | None = None,
         source_values: Mapping[TrackId, Mapping[str, JSONValue]] | None = None,
+        links: Mapping[str, NodeId] | None = None,
     ) -> None:
         """Record what was exported of each node to ``target``, replacing earlier entries.
 
-        ``source_values`` become the merge base of those tracks for ``target``, which is
-        registered as a source when it is not one yet.
+        ``source_values`` become the merge base of those tracks for ``target``, and
+        ``links`` link its items to the nodes written there; ``target`` is registered as
+        a source when it is not one yet.
         """
         paths = target_paths or {}
         with transaction(self._db):
@@ -686,15 +790,16 @@ class Store:
                     for node_id, fp in fingerprints.items()
                 ),
             )
-            if source_values:
+            if source_values or links:
                 self._db.execute(
                     "INSERT INTO sources (name, imported_at) VALUES (?, ?)"
                     " ON CONFLICT (name) DO NOTHING",
                     (target, at.isoformat()),
                 )
-                for track_id, values in source_values.items():
+                for track_id, values in (source_values or {}).items():
                     self._require_track(track_id)
                     self._put_source_values(target, track_id, values)
+                self._put_node_links(target, links or {})
 
     # Whole library
 
@@ -790,16 +895,22 @@ class Store:
         if missing:
             raise ValidationError("Store", "entries", f"unknown track {min(missing)}")
 
-    def _make_room(self, parent_id: NodeId | None, index: int | None) -> int:
-        """Return the position for a new child at ``index``, shifting later siblings."""
+    def _make_room(
+        self, parent_id: NodeId | None, index: int | None, *, moving: NodeId | None = None
+    ) -> int:
+        """Return the position for a new child at ``index``, shifting later siblings.
+
+        ``moving`` is a node being moved there, not counted among the siblings.
+        """
         if index is not None and index < 0:
             raise ValidationError("Store", "index", "must not be negative")
         parent = None if parent_id is None else str(parent_id)
         positions = [
             row[0]
             for row in self._db.execute(
-                "SELECT position FROM playlist_nodes WHERE parent_id IS ? ORDER BY position",
-                (parent,),
+                "SELECT position FROM playlist_nodes WHERE parent_id IS ? AND id IS NOT ?"
+                " ORDER BY position",
+                (parent, None if moving is None else str(moving)),
             )
         ]
         if index is None or index >= len(positions):

@@ -120,7 +120,7 @@ class MixxxWriter:
                 current = reader.MixxxReader(self.path_mapping).read_rows(db)
                 tracks, nodes = self._selection(library, options.selection)
                 ids = self._write_tracks(db, library, tracks, current[0])
-                written = self._write_lists(db, library, nodes, ids, options.source_root)
+                written = self._write_lists(db, library, nodes, ids, options.node_links)
             changed = db.total_changes != before
             # Unchanged, the database reads back as it read before the edits.
             after = reader.MixxxReader(self.path_mapping).read_rows(db) if changed else current
@@ -157,6 +157,9 @@ class MixxxWriter:
             view=view,
             check=lambda: ensure_closed(path, self.running),
             timing=self.timing,
+            node_keys={
+                node_id: f"{kind}:{mixxx_id}" for (kind, mixxx_id), node_id in written.items()
+            },
         )
 
     def _check_version(self, db: sqlite3.Connection, path: Path) -> None:
@@ -414,11 +417,10 @@ class MixxxWriter:
         library: Library,
         nodes: Iterable[Node],
         ids: Mapping[TrackId, int],
-        source_root: NodeId | None,
+        links: Mapping[NodeId, str],
     ) -> dict[tuple[str, int], NodeId]:
         """Write the playlists; returns the tunedex node of each written Mixxx list."""
-        paths = _paths(library)
-        root = paths.get(source_root) if source_root is not None else None
+        places = _places(library)
         playlists = _lists(db, "SELECT id, name, locked FROM Playlists WHERE hidden = 0"
                            " ORDER BY position, id")  # fmt: skip
         crates = _lists(db, "SELECT id, name, locked FROM crates ORDER BY name, id")
@@ -426,12 +428,12 @@ class MixxxWriter:
         for node in nodes:
             if not isinstance(node, Playlist):
                 continue
-            target = _target(node, paths[node.id], root)
+            target = _target(node, places, links)
             known = playlists if target.kind == "playlist" else crates
             mixxx_id = self._find(known, target)
             if mixxx_id is not None and (target.kind, mixxx_id) in written:
                 self.warnings.append(
-                    f"{'/'.join(paths[node.id])} not written: another playlist already"
+                    f"{'/'.join(places[node.id].path)} not written: another playlist already"
                     f" writes the Mixxx {target.kind} {target.name!r}"
                 )
                 continue
@@ -451,8 +453,9 @@ class MixxxWriter:
 
     @staticmethod
     def _find(known: Mapping[int, tuple[str, bool]], target: _List) -> int | None:
-        if target.hint is not None and target.hint in known:
-            return target.hint
+        if target.hint is not None:
+            # A linked list is its own Mixxx list, or a new one once that is gone.
+            return target.hint if target.hint in known else None
         for mixxx_id, (name, _locked) in known.items():
             if name == target.name:
                 return mixxx_id
@@ -568,25 +571,45 @@ def _lists(db: sqlite3.Connection, query: str) -> dict[int, tuple[str, bool]]:
     return {row[0]: (row[1] or "", bool(row[2])) for row in db.execute(query)}
 
 
-def _paths(library: Library) -> dict[NodeId, tuple[str, ...]]:
-    paths: dict[NodeId, tuple[str, ...]] = {}
+@dataclass(frozen=True, slots=True)
+class _Place:
+    path: tuple[str, ...]
+    ancestors: tuple[NodeId, ...]
+    """The folders above the node, nearest first."""
+
+
+def _places(library: Library) -> dict[NodeId, _Place]:
+    places: dict[NodeId, _Place] = {}
     for parent, _index, node in library.walk():
-        paths[node.id] = (*(paths[parent] if parent is not None else ()), node.name)
-    return paths
+        above = places.get(parent) if parent is not None else None
+        if above is None or parent is None:
+            places[node.id] = _Place((node.name,), ())
+        else:
+            places[node.id] = _Place((*above.path, node.name), (parent, *above.ancestors))
+    return places
 
 
-def _target(node: Playlist, path: tuple[str, ...], root: tuple[str, ...] | None) -> _List:
-    """Where a playlist goes in Mixxx: back where it came from, or a playlist named by path."""
-    if root is not None and path[: len(root)] == root and len(path) > len(root):
-        inner = path[len(root) :]
-        data = node.unmapped.get(reader.NAME)
-        hint = data.get("id") if isinstance(data, dict) else None
-        hint = hint if isinstance(hint, int) else None
-        if inner[0] in ("Playlists", "Crates") and len(inner) > 1:
-            kind = "playlist" if inner[0] == "Playlists" else "crate"
-            return _List(kind, " / ".join(inner[1:]), hint)
-        return _List("playlist", " / ".join(inner), None)
-    return _List("playlist", " / ".join(path), None)
+_FOLDER_KINDS = {"folder:Playlists": "playlist", "folder:Crates": "crate"}
+
+
+def _target(node: Playlist, places: Mapping[NodeId, _Place], links: Mapping[NodeId, str]) -> _List:
+    """Where a playlist goes in Mixxx: its linked list, or a list named by its path.
+
+    The name is the path below the nearest folder linked to Mixxx's ``Playlists`` or
+    ``Crates``, or the whole path. Unlinked playlists below ``Crates`` become crates.
+    """
+    place = places[node.id]
+    name_parts, folder_kind = place.path, None
+    for depth, ancestor in enumerate(place.ancestors):
+        kind = _FOLDER_KINDS.get(links.get(ancestor, ""))
+        if kind is not None:
+            name_parts, folder_kind = place.path[len(place.path) - depth - 1 :], kind
+            break
+    name = " / ".join(name_parts)
+    kind, _sep, mixxx_id = links.get(node.id, "").partition(":")
+    if kind in ("playlist", "crate") and mixxx_id.isdigit():
+        return _List(kind, name, int(mixxx_id))
+    return _List(folder_kind or "playlist", name, None)
 
 
 def _columns(name: str, value: object) -> dict[str, object]:

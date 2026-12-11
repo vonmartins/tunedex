@@ -59,3 +59,17 @@ def test_write_plan_to_disk(tmp_path: Path) -> None:
     )
     write_plan_to_disk(plan)
     assert target.read_bytes() == b"#EXTM3U\n"
+
+
+def test_path_keys_for_nodes_without_ids() -> None:
+    from tunedex.adapters.contract import path_keys
+    from tunedex.model.playlist import Folder, Playlist
+
+    friday, again = Playlist(name="Friday"), Playlist(name="Friday")
+    sets = Folder(name="Sets", children=(friday, again))
+
+    assert path_keys((sets,)) == {
+        sets.id: "Sets",
+        friday.id: "Sets/Friday",
+        again.id: "Sets/Friday#2",
+    }

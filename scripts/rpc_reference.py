@@ -30,6 +30,7 @@ EXAMPLES: dict[str, dict[str, Any]] = {
         "limit": 100,
     },
     "library.track": {"track": "/home/me/Music/techno/a.flac"},
+    "library.playlist": {"playlist": "Sets/Peak time"},
     "track.artwork": {"track": "5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"},
     "library.snapshots": {"target": "library"},
     "library.dupes": {"under": "/home/me/Music/new"},
@@ -48,6 +49,19 @@ EXAMPLES: dict[str, dict[str, Any]] = {
         "tracks": ["5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"],
         "set": {"genre": "Techno", "year": 2024, "comment": None},
         "add_tags": ["peak"],
+    },
+    "plan.playlists": {
+        "operations": [
+            {"op": "create", "kind": "playlist", "name": "Sunday", "parent": "Sets"},
+            {
+                "op": "add",
+                "playlist": "Sets/Sunday",
+                "tracks": ["5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"],
+                "unique": True,
+            },
+            {"op": "reorder", "playlist": "Sets/Friday", "positions": [3, 4], "to": 0},
+            {"op": "rules", "smartlist": "Sets/Peak time", "rules": ["bpm>=128", "energy>=7"]},
+        ]
     },
     "plan.restore": {"target": "library", "snapshot": "000003-20261207T101500Z"},
     "plan.apply": {"plan_id": "9f3b2c1d0e4a5b6c", "confirm": True},
@@ -70,12 +84,20 @@ ERRORS: dict[str, str] = {
     "library.status": "none beyond the protocol's",
     "library.revision": "none beyond the protocol's",
     "library.playlists": "none beyond the protocol's",
+    "library.playlist": "operation failed (`-32001`) with `unknown_playlist` for an unknown node",
     "library.tracks": READ_ERRORS,
     "library.track": "operation failed (`-32001`) with `not_found`",
     "plan.edit": (
         "operation failed (`-32001`) with `invalid_argument` for no filter, a field that"
         " cannot be edited, a value it does not take or nothing to change, and the codes of"
         " library.tracks; cancelled (`-32800`)"
+    ),
+    "plan.playlists": (
+        "operation failed (`-32001`) with `unknown_playlist` for an unknown node, `not_found`"
+        " for an unknown track, and `invalid_argument` for an operation that does not fit its"
+        " node, such as tracks added to a folder, a folder moved into itself, an empty name, an"
+        " entry position out of range or a rule the where language refuses; each names the"
+        " operation by its index, and nothing is planned; cancelled (`-32800`)"
     ),
     "track.artwork": "operation failed (`-32001`) with `not_found` for an unknown track",
     "library.snapshots": "none beyond the protocol's",

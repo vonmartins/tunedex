@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/library.playlist.params.json",
+  "title": "One folder, playlist or smartlist, with a smartlist's rules: the tunedex-playlist document.",
+  "type": "object",
+  "properties": {
+    "playlist": {
+      "type": "string",
+      "description": "A node's id, or its path such as Sets/Friday.",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "playlist"
+  ],
+  "additionalProperties": false
+}
