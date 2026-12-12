@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from tunedex.model.ids import NodeId
 from tunedex.model.library import Library
-from tunedex.model.playlist import Folder, Node, Playlist
+from tunedex.model.playlist import Crate, Folder, Node, Playlist, Smartlist
 from tunedex.planning.model import NodeKind
 
 NodePath = tuple[str, ...]
@@ -40,9 +40,15 @@ def by_path(library: Library) -> dict[NodePath, PlacedNode]:
 
 
 def kind_of(node: Node) -> NodeKind:
-    if isinstance(node, Folder):
-        return "folder"
-    return "playlist" if isinstance(node, Playlist) else "smartlist"
+    match node:
+        case Folder():
+            return "folder"
+        case Playlist():
+            return "playlist"
+        case Crate():
+            return "crate"
+        case Smartlist():
+            return "smartlist"
 
 
 def show_path(path: NodePath) -> str:

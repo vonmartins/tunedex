@@ -9,8 +9,9 @@ import dataclasses
 import datetime
 import hashlib
 import os
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -125,16 +126,25 @@ def _is_utf8(name: str) -> bool:
 @dataclass
 class _Scan:
     store: Store
-    root: Path
+    roots: tuple[Path, ...]
     now: datetime.datetime
-    progress: Callable[[int], None] | None = None
+    progress: Callable[[Path, int], None] | None = None
     warnings: list[str] = field(default_factory=list[str])
     conflicts: list[Conflict] = field(default_factory=list[Conflict])
 
     def run(self) -> ScanPlan:
-        root = normalize_path(str(self.root))
-        known = {t.path: t for t in self.store.list_tracks_under(root)}
-        states = self.store.file_states(root)
+        found_roots: list[Path] = []
+        for root in self.roots:
+            if root.is_dir() or len(self.roots) == 1:
+                found_roots.append(root)
+            else:
+                self.warnings.append(f"{root}: folder not found; its tracks are left as they are")
+        known: dict[str, Track] = {}
+        states: dict[TrackId, FileState] = {}
+        for root in found_roots:
+            normalized = normalize_path(str(root))
+            known.update((t.path, t) for t in self.store.list_tracks_under(normalized))
+            states.update(self.store.file_states(normalized))
         merged_away = self.store.merged_paths()
 
         moves: list[ScanOperation] = []
@@ -144,7 +154,7 @@ class _Scan:
         seen: set[str] = set()
         unknown: list[_Found] = []
 
-        for found in discover(self.root, self.warnings, progress=self.progress):
+        for found in self._discover(found_roots):
             track = known.get(found.normalized)
             if track is None:
                 if found.normalized not in merged_away:  # a merged duplicate kept on disk
@@ -171,13 +181,18 @@ class _Scan:
                 candidates.setdefault((state.size, state.quick_hash), []).append(track)
 
         moved: set[TrackId] = set()
+        known_ids = {t.id for t in known.values()}
         for found in unknown:
             digest = quick_hash(found.path, found.size)
             matches = [t for t in candidates.get((found.size, digest), []) if t.id not in moved]
+            matches += [
+                t for t in self._gone_elsewhere(found.size, digest, known_ids) if t.id not in moved
+            ]
             if len(matches) == 1:
                 (track,) = matches
                 relocated = dataclasses.replace(track, path_origin=os.fspath(found.path))
-                merged, new_state = self._reread(relocated, states.get(track.id), found, digest)
+                state = states.get(track.id) or self.store.file_state(track.id)
+                merged, new_state = self._reread(relocated, state, found, digest)
                 moves.append(MoveTrack(merged, new_state, old_path=track.path))
                 moved.add(track.id)
                 continue
@@ -194,11 +209,30 @@ class _Scan:
                 missing.append(MarkMissing(track.id))
 
         return ScanPlan(
-            root=self.root,
+            roots=self.roots,
             operations=(*moves, *changes, *adds, *missing),
             conflicts=tuple(self.conflicts),
             warnings=tuple(self.warnings),
         )
+
+    def _discover(self, roots: Sequence[Path]) -> Iterator[_Found]:
+        for root in roots:
+            progress = self.progress
+            if progress is None:
+                yield from discover(root, self.warnings)
+            else:
+                yield from discover(root, self.warnings, progress=partial(progress, root))
+
+    def _gone_elsewhere(self, size: int, digest: str, known: set[TrackId]) -> list[Track]:
+        """Tracks outside the scanned roots with this size and hash whose file is gone."""
+        gone: list[Track] = []
+        for track_id in self.store.file_states_matching(size, digest):
+            if track_id in known:
+                continue
+            track = self.store.get_track(track_id)
+            if not Path(track.path).exists():
+                gone.append(track)
+        return gone
 
     def _new_track(self, found: _Found, digest: str) -> AddTrack:
         read = read_file(found.path)
@@ -286,14 +320,22 @@ def scan_folder(
 
     ``progress`` is told the root and how many audio files were found so far.
     """
+    return scan_folders(store, [root], clock=clock, progress=progress)
+
+
+def scan_folders(
+    store: Store,
+    roots: Sequence[str | os.PathLike[str]],
+    *,
+    clock: Callable[[], datetime.datetime] | None = None,
+    progress: Callable[[Path, int], None] | None = None,
+) -> ScanPlan:
+    """Scan every folder of ``roots`` as one plan. Changes nothing.
+
+    With several roots, one that is not a directory is skipped with a warning, and its
+    tracks are left as they are. ``progress`` is told each root and how many audio
+    files were found in it so far.
+    """
     now = (clock or (lambda: datetime.datetime.now(datetime.UTC)))()
-    folder = Path(root).absolute()
-    count: Callable[[int], None] | None = None
-    if progress is not None:
-        report = progress
-
-        def tell(seen: int) -> None:
-            report(folder, seen)
-
-        count = tell
-    return _Scan(store, folder, now, count).run()
+    folders = tuple(Path(root).absolute() for root in roots)
+    return _Scan(store, folders, now, progress).run()

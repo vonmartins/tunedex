@@ -1180,7 +1180,7 @@
       "additionalProperties": false
     },
     "tree_node": {
-      "description": "A folder, playlist or smartlist; tracks is null for folders.",
+      "description": "A folder, playlist, crate or smartlist; tracks is null for folders.",
       "type": "object",
       "properties": {
         "id": {
@@ -1195,6 +1195,7 @@
           "enum": [
             "folder",
             "playlist",
+            "crate",
             "smartlist"
           ]
         },
@@ -1211,7 +1212,7 @@
               "type": "null"
             }
           ],
-          "description": "Tracks of a playlist or smartlist."
+          "description": "Tracks of a playlist, crate or smartlist."
         },
         "path": {
           "type": "string",
@@ -1226,7 +1227,7 @@
               "type": "null"
             }
           ],
-          "description": "A playlist's entries, a repeated track counted each time; null for folders and smartlists."
+          "description": "A playlist's entries, a repeated track counted each time; null for folders, crates and smartlists."
         }
       },
       "required": [
@@ -1452,6 +1453,7 @@
                 "enum": [
                   "folder",
                   "playlist",
+                  "crate",
                   "smartlist"
                 ]
               },
@@ -1498,6 +1500,28 @@
         },
         "untouched_playlists": {
           "type": "integer"
+        },
+        "folders": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "change": {
+                "enum": [
+                  "added",
+                  "removed"
+                ]
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "change",
+              "path"
+            ],
+            "additionalProperties": false
+          }
         },
         "files": {
           "type": "array",
@@ -1764,6 +1788,7 @@
         "conflicts",
         "empty",
         "files",
+        "folders",
         "format",
         "location",
         "losses",

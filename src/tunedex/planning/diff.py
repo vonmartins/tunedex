@@ -7,7 +7,7 @@ from tunedex.adapters.contract import Capabilities
 from tunedex.adapters.losses import TRACK_FIELDS, display_name
 from tunedex.model.ids import NodeId
 from tunedex.model.library import Library
-from tunedex.model.playlist import Folder, Playlist, Smartlist
+from tunedex.model.playlist import Folder, Node, Smartlist, held
 from tunedex.model.track import Track
 from tunedex.planning.model import FieldChange, NodeChange, TrackChange, TrackChangeKind
 from tunedex.planning.tree import PlacedNode, by_path, kind_of, walk
@@ -138,7 +138,8 @@ def _node_change(
     entries = _entries(node, desired)
     if old is None:
         return NodeChange(change="added", path=placed.path, kind=kind, entries_added=entries)
-    if kind_of(old.node) != kind:
+    # A target without crates holds a crate as a playlist: compare their tracks.
+    if kind_of(old.node) != kind and {kind_of(old.node), kind} != {"playlist", "crate"}:
         return NodeChange(
             change="updated",
             path=placed.path,
@@ -161,6 +162,8 @@ def _node_change(
     if isinstance(node, Folder):
         # Folder children are compared on their own; only the order matters here.
         return None if added or removed else _reordered(placed)
+    if kind == "crate" and not (added or removed):
+        return None  # a crate's order means nothing
     common_before = [e for e in before if e not in set(removed)]
     common_after = [e for e in after if e not in set(added)]  # order of the shared entries
     return NodeChange(
@@ -169,7 +172,7 @@ def _node_change(
         kind=kind,
         entries_added=added,
         entries_removed=removed,
-        reordered=common_before != common_after,
+        reordered=kind == "playlist" and common_before != common_after,
     )
 
 
@@ -177,10 +180,8 @@ def _reordered(placed: PlacedNode) -> NodeChange:
     return NodeChange(change="updated", path=placed.path, kind="folder", reordered=True)
 
 
-def _entries(node: object, library: Library) -> tuple[str, ...]:
-    if not isinstance(node, Playlist):
-        return ()
-    return tuple(library.tracks[e].path for e in node.entries)
+def _entries(node: Node, library: Library) -> tuple[str, ...]:
+    return tuple(library.tracks[e].path for e in held(node))
 
 
 def _multiset_difference(left: Sequence[str], right: Sequence[str]) -> tuple[str, ...]:

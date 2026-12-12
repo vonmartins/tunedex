@@ -2,7 +2,7 @@ import dataclasses
 
 from tunedex.adapters.contract import Capabilities
 from tunedex.model.library import Library
-from tunedex.model.playlist import Folder, MatchMode, Playlist, Rule, Smartlist
+from tunedex.model.playlist import Crate, Folder, MatchMode, Playlist, Rule, Smartlist
 from tunedex.model.track import Track
 from tunedex.planning.diff import diff_export
 from tunedex.planning.model import FieldChange, NodeChange
@@ -139,3 +139,23 @@ def test_tracks_compared_only_with_a_collection() -> None:
         ("updated", B.path, (FieldChange("title", "Old", "B"), FieldChange("bpm", 120.0, None))),
         ("added", C.path, (FieldChange("title", None, "C"),)),
     ]
+
+
+def test_crate_order_is_not_a_change() -> None:
+    desired = library(Crate(name="Techno", tracks=(B.id, A.id)))
+    current = library(Crate(name="Techno", tracks=(A.id, B.id)))
+
+    nodes, _tracks, _untouched = diff_export(current, desired, None, PLAYLISTS_ONLY)
+
+    assert nodes == ()
+
+
+def test_crate_held_as_a_playlist_compares_tracks() -> None:
+    desired = library(Crate(name="Techno", tracks=(A.id, B.id, C.id)))
+    current = library(Playlist(name="Techno", entries=(A.id, B.id)))
+
+    nodes, _tracks, _untouched = diff_export(current, desired, None, PLAYLISTS_ONLY)
+
+    assert nodes == (
+        NodeChange(change="updated", path=("Techno",), kind="crate", entries_added=(C.path,)),
+    )

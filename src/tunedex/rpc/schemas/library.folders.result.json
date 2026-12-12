@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/library.folders.result.json",
+  "title": "The library folders, in the order they were added.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "tunedex-folders"
+    },
+    "version": {
+      "const": 1
+    },
+    "folders": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The folder, absolute."
+          },
+          "found": {
+            "type": "boolean",
+            "description": "Whether it is a folder on this computer now."
+          }
+        },
+        "required": [
+          "found",
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "folders",
+    "format",
+    "version"
+  ],
+  "additionalProperties": false
+}

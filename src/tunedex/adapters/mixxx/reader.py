@@ -25,7 +25,7 @@ from tunedex.model.cue import Cue, CueKind
 from tunedex.model.errors import ValidationError
 from tunedex.model.ids import NodeId, TrackId
 from tunedex.model.library import Library
-from tunedex.model.playlist import Folder, Node, Playlist
+from tunedex.model.playlist import Crate, Folder, Node, Playlist
 from tunedex.model.track import Track
 from tunedex.model.unmapped import JSONValue
 
@@ -350,9 +350,9 @@ class MixxxReader:
                 crate_members[row["id"]], key=lambda t: tracks[t].path if t in tracks else ""
             )
             crates.append(
-                Playlist(
+                Crate(
                     name=row["name"],
-                    entries=entries(ordered),
+                    tracks=tuple(dict.fromkeys(entries(ordered))),
                     unmapped={
                         NAME: {
                             "id": row["id"],

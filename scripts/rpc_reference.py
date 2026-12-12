@@ -35,7 +35,10 @@ EXAMPLES: dict[str, dict[str, Any]] = {
     "library.snapshots": {"target": "library"},
     "library.dupes": {"under": "/home/me/Music/new"},
     "library.locations": {},
-    "plan.scan": {"folder": "/home/me/Music"},
+    "library.folders": {},
+    "library.values": {"field": "genre", "playlists": ["Sets/Friday"], "limit": 20},
+    "plan.scan": {"folder": "/home/me/Music/new"},
+    "plan.folders": {"add": ["/home/me/Music"], "remove": ["/media/old/Music"]},
     "plan.import": {"source": "rekordbox", "location": "/home/me/rekordbox.xml"},
     "plan.fix": {"only": ["remove_urls"], "playlists": ["Inbox"]},
     "plan.merge": {"keep": ["/home/me/Music/a.flac"], "keep_files": False},
@@ -60,6 +63,11 @@ EXAMPLES: dict[str, dict[str, Any]] = {
                 "unique": True,
             },
             {"op": "reorder", "playlist": "Sets/Friday", "positions": [3, 4], "to": 0},
+            {
+                "op": "remove",
+                "playlist": "Crates/Techno",
+                "tracks": ["5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"],
+            },
             {"op": "rules", "smartlist": "Sets/Peak time", "rules": ["bpm>=128", "energy>=7"]},
         ]
     },
@@ -103,6 +111,21 @@ ERRORS: dict[str, str] = {
     "library.snapshots": "none beyond the protocol's",
     "library.dupes": "none beyond the protocol's",
     "library.locations": "none beyond the protocol's",
+    "library.folders": "none beyond the protocol's",
+    "library.values": (
+        "operation failed (`-32001`) with `invalid_argument` for a field where does not"
+        " know, and the codes of library.tracks"
+    ),
+    "plan.scan": (
+        "operation failed (`-32001`) with `not_found` for a folder that does not exist, and"
+        " `invalid_argument` with no folder on a library without library folders; cancelled"
+        " (`-32800`)"
+    ),
+    "plan.folders": (
+        "operation failed (`-32001`) with `not_found` for a folder to add that does not"
+        " exist, and `invalid_argument` for no folder, a folder already listed or inside a"
+        " listed one, or one to remove that is not listed"
+    ),
     "plan.restore": (
         "operation failed (`-32001`) with `snapshot_error` for an unknown target or snapshot"
     ),

@@ -77,7 +77,7 @@ def test_status(tmp_path: Path, music: Path) -> None:
 
     assert result.exit_code == 0, result.stderr
     assert "Tracks: 3 (1 missing on this computer)" in result.stdout
-    assert "Playlists: 2, smartlists: 0, folders: 1" in result.stdout
+    assert "Playlists: 2, crates: 0, smartlists: 0, folders: 1" in result.stdout
     document = json.loads(invoke(tmp_path, "status", "--json").stdout)
     assert (document["format"], document["tracks"], document["missing"]) == (
         "tunedex-status",

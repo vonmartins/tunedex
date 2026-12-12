@@ -15,7 +15,7 @@ from tunedex.adapters.pathmap import PathMapping
 from tunedex.model.ids import NodeId, TrackId
 from tunedex.model.library import Library
 from tunedex.model.paths import normalize_path
-from tunedex.model.playlist import Folder, Node, Playlist
+from tunedex.model.playlist import Crate, Folder, Node, Playlist
 from tunedex.model.track import Track
 
 CAPABILITIES = Capabilities(
@@ -43,19 +43,22 @@ def plan_write(
     changes: list[FileChange] = []
     written_tracks: list[TrackId] = []
     for item in selected:
-        if not isinstance(item.node, Playlist) or item.file_name is None:
+        if not isinstance(item.node, Playlist | Crate) or item.file_name is None:
             continue
         path = location.joinpath(*item.directory, item.file_name)
-        content, dropped = _content(item.node, library.tracks, path, options.path_mapping,
+        playlist = _as_playlist(item.node)
+        if isinstance(item.node, Crate):
+            warnings.append(f"{path}: the crate {item.node.name!r} is written as a playlist")
+        content, dropped = _content(playlist, library.tracks, path, options.path_mapping,
                                     relative_paths, warnings)  # fmt: skip
         if dropped:
             losses.add(
                 "directives-dropped",
                 "kept M3U lines whose entry changed were dropped",
-                item.node.name,
+                playlist.name,
             )
-        written_tracks.extend(item.node.entries)
-        change = _change(path, content, item.node)
+        written_tracks.extend(playlist.entries)
+        change = _change(path, content, playlist)
         if change is not None:
             changes.append(change)
 
@@ -87,12 +90,19 @@ def _layout(
             _report_rename(node.name, name, losses)
             yield _Planned(node, directory, None)
             yield from _layout(node.children, (*directory, name), losses)
-        elif isinstance(node, Playlist):
+        elif isinstance(node, Playlist | Crate):
             name = unique(sanitize(node.name), file_names)
             _report_rename(node.name, name, losses)
             yield _Planned(node, directory, f"{name}.m3u8")
         else:
             yield _Planned(node, directory, None)
+
+
+def _as_playlist(node: Playlist | Crate) -> Playlist:
+    """A crate as the playlist M3U writes: its tracks in their stored order."""
+    if isinstance(node, Playlist):
+        return node
+    return Playlist(id=node.id, name=node.name, entries=node.tracks, unmapped=node.unmapped)
 
 
 def _report_rename(original: str, chosen: str, losses: LossCollector) -> None:

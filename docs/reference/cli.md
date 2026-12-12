@@ -21,6 +21,7 @@ Commands that change something show a plan and write nothing unless --apply is g
 
 * `status`: Show a summary of the library: tracks,...
 * `list`: List the library's tracks, one per line,...
+* `values`: List the values a field takes among the...
 * `show`: Show everything tunedex knows about one...
 * `playlists`: Show the playlist tree, with the number of...
 * `scan`: Add, update, move and mark missing the...
@@ -36,6 +37,7 @@ Commands that change something show a plan and write nothing unless --apply is g
 * `import`: Import tracks and playlists from another app.
 * `export`: Export the library to another format or app.
 * `snapshot`: List and restore snapshots.
+* `folders`: Without a command, list the library...
 
 ## `tunedex status`
 
@@ -83,6 +85,39 @@ $ tunedex list [OPTIONS]
 * `--json`: Print only a JSON document on stdout.
 * `--help`: Show this message and exit.
 
+## `tunedex values`
+
+List the values a field takes among the tracks, with how many hold each.
+
+Values are grouped as --where compares them: FIELD=VALUE selects as many tracks
+as are counted.
+
+Example: tunedex values genre --playlist Sets/Friday
+
+**Usage**:
+
+```console
+$ tunedex values [OPTIONS] {field}
+```
+
+**Arguments**:
+
+* `field`: A field, as in --where, such as genre or tags.  [required]
+
+**Options**:
+
+* `-t, --track <str>`: Only this track, by id or by the path of its file; repeatable.
+* `-w, --where <str>`: Only tracks where FIELD OP VALUE holds, such as bpm>=170 or title~remix. Operators: = != ~ !~ > >= < <=. Repeatable; all must hold.
+* `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
+* `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
+* `--under <path>`: Only the tracks under this folder.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak, or its id; repeatable.
+* `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
+* `--missing`: Only tracks whose file is not on this computer.
+* `--limit <int range>`: Only the N most held values.  [x>=1]
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
 ## `tunedex show`
 
 Show everything tunedex knows about one track.
@@ -125,21 +160,23 @@ $ tunedex playlists [OPTIONS]
 
 ## `tunedex scan`
 
-Add, update, move and mark missing the tracks of a music folder.
+Add, update, move and mark missing the tracks of a music folder, or of every
+library folder.
 
-Tags are read from the files; the files are never changed.
+Tags are read from the files; the files are never changed. A library folder that is
+not on this computer now is skipped, and its tracks are left as they are.
 
 Example: tunedex scan ~/Music --apply
 
 **Usage**:
 
 ```console
-$ tunedex scan [OPTIONS] {folder}
+$ tunedex scan [OPTIONS] [folder]
 ```
 
 **Arguments**:
 
-* `folder`: Music folder to scan.  [required]
+* `folder`: Music folder to scan. Default: every library folder (tunedex folders).
 
 **Options**:
 
@@ -678,6 +715,72 @@ $ tunedex snapshot restore [OPTIONS] {target} {ID}
 **Options**:
 
 * `--apply`: Restore the snapshot (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+## `tunedex folders`
+
+Without a command, list the library folders that tunedex scan scans; add and remove them.
+
+**Usage**:
+
+```console
+$ tunedex folders [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `add`: Add music folders.
+* `remove`: Remove library folders.
+
+### `tunedex folders add`
+
+Add music folders. One that holds library folders replaces them.
+
+Example: tunedex folders add ~/Music --apply
+
+**Usage**:
+
+```console
+$ tunedex folders add [OPTIONS] {paths}...
+```
+
+**Arguments**:
+
+* `paths...`: Music folders.  [required]
+
+**Options**:
+
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex folders remove`
+
+Remove library folders. Their tracks stay in the library as they are.
+
+Example: tunedex folders remove /media/old/Music --apply
+
+**Usage**:
+
+```console
+$ tunedex folders remove [OPTIONS] {paths}...
+```
+
+**Arguments**:
+
+* `paths...`: Music folders.  [required]
+
+**Options**:
+
+* `--apply`: Apply the plan (asks for confirmation).
 * `-y, --yes`: Do not ask for confirmation.
 * `--json`: Print only a JSON document on stdout.
 * `--help`: Show this message and exit.

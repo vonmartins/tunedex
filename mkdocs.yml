@@ -62,6 +62,7 @@ nav:
       - Install: install.md
       - Tutorial: tutorial.md
   - Guides:
+      - Scanning music folders: guides/scan.md
       - Importing from Mixxx: guides/import-mixxx.md
       - Importing from Rekordbox: guides/import-rekordbox.md
       - Importing from beets: guides/import-beets.md

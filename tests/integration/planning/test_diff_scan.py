@@ -38,7 +38,7 @@ def test_field_change_shown(store: Store) -> None:
     edited = dataclasses.replace(track, bpm=128.0)
 
     changes, _ = diff_scan(
-        store, ScanPlan(root=ROOT, operations=(UpdateTrack(edited, state(edited)),))
+        store, ScanPlan(roots=(ROOT,), operations=(UpdateTrack(edited, state(edited)),))
     )
 
     (change,) = changes
@@ -60,7 +60,7 @@ def test_every_operation_kind(store: Store) -> None:
         RefreshState(touched.id, state(touched)),
     )
 
-    changes, refreshed = diff_scan(store, ScanPlan(root=ROOT, operations=operations))
+    changes, refreshed = diff_scan(store, ScanPlan(roots=(ROOT,), operations=operations))
 
     assert [(c.change, c.path) for c in changes] == [
         ("moved", "/music/sub/m.mp3"),

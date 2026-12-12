@@ -14,6 +14,7 @@ tunedex export m3u ~/Playlists --relative-paths --apply
 
 - One `.m3u8` file per playlist, in UTF-8, with each track's artist, title and length.
 - Folders become subfolders: `Sets/Friday` is written as `Sets/Friday.m3u8`.
+- Crates are written as playlists, and the plan warns about each one: M3U has no crates.
 - Track paths are absolute. With `--relative-paths` they are relative to each playlist file, which suits a USB stick that is mounted in different places.
 
 M3U holds only paths and playlist order. BPM, key, cues and the other tags are not written, and neither are smartlists or tracks in no playlist. The plan lists these as [losses](../explanation/adapters.md).

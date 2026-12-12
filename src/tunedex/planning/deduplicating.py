@@ -2,7 +2,7 @@
 
 import os
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, TypeAlias
@@ -13,7 +13,7 @@ from tunedex.duplicates.merging import merge
 from tunedex.duplicates.ranking import Facts, rank
 from tunedex.model.ids import TrackId
 from tunedex.model.paths import normalize_path
-from tunedex.model.playlist import Folder, Node, Playlist
+from tunedex.model.playlist import held
 from tunedex.model.track import Track
 from tunedex.planning.diff import diff_tracks
 from tunedex.planning.model import FieldChange, TrackChange, TrashFile
@@ -65,9 +65,7 @@ def find_duplicates(store: Store, under: str | os.PathLike[str] | None = None) -
     """
     prefix = None if under is None else normalize_path(os.fspath(under)).rstrip("/") + "/"
     library = store.load_library()
-    counts = Counter(
-        entry for playlist in _playlists(library.playlists) for entry in set(playlist.entries)
-    )
+    counts = Counter(track for _parent, _index, node in library.walk() for track in set(held(node)))
     marked = store.not_duplicates()
     groups: list[Group] = []
     for tracks in find_groups(library.tracks.values()):
@@ -166,11 +164,3 @@ def _change(
         fields=fields,
         merged_into=merged_into,
     )
-
-
-def _playlists(nodes: Sequence[Node]) -> Iterator[Playlist]:
-    for node in nodes:
-        if isinstance(node, Playlist):
-            yield node
-        elif isinstance(node, Folder):
-            yield from _playlists(node.children)

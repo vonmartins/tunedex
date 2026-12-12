@@ -1,4 +1,5 @@
-"""``tunedex list``, ``show`` and ``playlists``: look at the library, change nothing."""
+"""``tunedex list``, ``values``, ``show`` and ``playlists``: look at the library, change
+nothing."""
 
 import dataclasses
 import json
@@ -86,6 +87,58 @@ def list_tracks(
         typer.echo(json.dumps(document, ensure_ascii=False, indent=2))
         return
     _console.echo_rows(_track_table(tracks))
+
+
+def values(
+    ctx: typer.Context,
+    field: Annotated[
+        str,
+        typer.Argument(help="A field, as in --where, such as genre or tags.", show_default=False),
+    ],
+    track: _options.Tracks = None,
+    where: _options.Where = None,
+    any_of: _options.AnyOf = None,
+    search: _options.Search = None,
+    under: _options.Under = None,
+    playlist: _options.Playlists = None,
+    source: _options.Sources = None,
+    missing: _options.Missing = False,
+    limit: Annotated[
+        int | None,
+        typer.Option("--limit", min=1, help="Only the N most held values.", show_default=False),
+    ] = None,
+    as_json: _options.Json = False,
+    _no_color: _options.NoColor = False,
+) -> None:
+    """List the values a field takes among the tracks, with how many hold each.
+
+    Values are grouped as --where compares them: FIELD=VALUE selects as many tracks
+    as are counted.
+
+    Example: tunedex values genre --playlist Sets/Friday
+    """
+    with reported_errors(as_json):
+        selected = _options.selection(
+            tracks=track,
+            where=where,
+            any_of=any_of,
+            search=search,
+            under=under,
+            playlists=playlist,
+            sources=source,
+            missing=missing,
+        )
+        with home_of(ctx).engine() as engine:
+            found = query.field_values(engine.store, field, selected, limit=limit)
+    if as_json:
+        typer.echo(json.dumps(documents.values_document(found), ensure_ascii=False, indent=2))
+        return
+    rows = [(str(v.count), str(v.value)) for v in found.values]
+    lines: list[Line] = [(line, None) for line in _console.columns(rows)]
+    summary = f"{found.total} value" + ("" if found.total == 1 else "s")
+    if found.empty:
+        summary += f", {found.empty} track" + ("" if found.empty == 1 else "s") + " without one"
+    _console.echo_lines([*lines, (summary, "secondary")])
 
 
 def _length(duration_us: int) -> str:
@@ -266,6 +319,6 @@ def playlists(
             lines.append((f"{indent}{node.name}/", "folder"))
             continue
         noun = "track" if node.tracks == 1 else "tracks"
-        kind = "smartlist, " if node.kind == "smartlist" else ""
+        kind = f"{node.kind}, " if node.kind in ("smartlist", "crate") else ""
         lines.append((f"{indent}{node.name}  ({kind}{node.tracks} {noun})", None))
     _console.echo_lines(lines)

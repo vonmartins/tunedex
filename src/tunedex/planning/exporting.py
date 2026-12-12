@@ -15,7 +15,7 @@ from tunedex.adapters.losses import display_name
 from tunedex.model.encoding import to_json
 from tunedex.model.ids import NodeId, TrackId
 from tunedex.model.library import Library
-from tunedex.model.playlist import Playlist
+from tunedex.model.playlist import Crate, Playlist
 from tunedex.model.unmapped import JSONValue
 from tunedex.planning.importing import merged_fields
 from tunedex.planning.model import FieldConflict
@@ -110,5 +110,5 @@ def target_paths(library: Library, view: Library) -> dict[NodeId, NodePath]:
     return {
         placed.node.id: placed.path
         for placed in walk(view)
-        if isinstance(placed.node, Playlist) and placed.node.id in known
+        if isinstance(placed.node, Playlist | Crate) and placed.node.id in known
     }

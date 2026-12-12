@@ -2,7 +2,7 @@
 
 The methods and notifications of
 [`tunedex rpc`](../guides/from-another-program.md#with-tunedex-rpc),
-protocol version **1.8.0**. This page is generated from the JSON Schemas
+protocol version **1.9.0**. This page is generated from the JSON Schemas
 that ship with tunedex; `rpc.schema` returns the same schemas. Every request may also
 fail with the protocol's own errors: parse error, invalid request, method not found,
 invalid params, handshake required and internal error (see
@@ -318,26 +318,84 @@ None.
 {"jsonrpc": "2.0", "id": 1, "method": "library.locations", "params": {}}
 ```
 
-### `plan.scan`
+### `library.folders`
 
-Plan bringing the library in line with a music folder (tunedex scan).
+The library folders, in the order they were added.
+
+**Parameters**
+
+None.
+
+**Result**
+
+The [`tunedex-folders`](json.md#tunedex-folders) document.
+
+**Errors:** none beyond the protocol's.
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "library.folders", "params": {}}
+```
+
+### `library.values`
+
+The distinct values of one track field among the selected tracks, most held first, grouped as where compares them: field=value selects count tracks.
 
 **Parameters**
 
 | Name | Type | Required | Meaning |
 |---|---|---|---|
-| `folder` | string | yes | The music folder. |
+| `field` | string | yes | A field, as where names it, such as genre. |
+| `tracks` | array of string | no | Only these tracks, by id or by the path of the file. Not empty. |
+| `where` | array of string | no | Where expressions that must all hold, such as "bpm>=125". |
+| `any` | array of string | no | Where expressions of which at least one must hold, such as "artist=". |
+| `search` | string | no | Words that must each be in the title, artist, album, remixer, label, comment or file name, ignoring case and accents. |
+| `under` | string | no | Only tracks under this folder. |
+| `playlists` | array of string | no | Only tracks of these playlists or folders, by path such as "Sets/Friday". |
+| `sources` | array of string | no | Only tracks linked to these sources, by name such as "mixxx-1a2b3c4d5e6f" or by kind such as "mixxx". |
+| `missing` | boolean | no | Only tracks whose file is not on this computer. |
+| `limit` | integer (at least 1) | no | Only this many values, the most held first. |
+
+**Result**
+
+The [`tunedex-values`](json.md#tunedex-values) document.
+
+With these fields too:
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `total` | integer | yes | The number of distinct values before limit. |
+| `empty` | integer | yes | Selected tracks without a value. |
+
+**Errors:** operation failed (`-32001`) with `invalid_argument` for a field where does not know, and the codes of library.tracks.
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "library.values", "params": {"field": "genre", "playlists": ["Sets/Friday"], "limit": 20}}
+```
+
+### `plan.scan`
+
+Plan bringing the library in line with a music folder, or with every library folder (tunedex scan).
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `folder` | string | no | The music folder; every library folder when left out. |
 
 **Result**
 
 A `planned` (see [Shared types](#shared-types)).
 
-**Errors:** operation failed (`-32001`) with the codes of the matching command, such as `not_found`; cancelled (`-32800`).
+**Errors:** operation failed (`-32001`) with `not_found` for a folder that does not exist, and `invalid_argument` with no folder on a library without library folders; cancelled (`-32800`).
 
 **Example**
 
 ```json
-{"jsonrpc": "2.0", "id": 1, "method": "plan.scan", "params": {"folder": "/home/me/Music"}}
+{"jsonrpc": "2.0", "id": 1, "method": "plan.scan", "params": {"folder": "/home/me/Music/new"}}
 ```
 
 ### `plan.import`
@@ -664,7 +722,30 @@ A `planned` (see [Shared types](#shared-types)).
 **Example**
 
 ```json
-{"jsonrpc": "2.0", "id": 1, "method": "plan.playlists", "params": {"operations": [{"op": "create", "kind": "playlist", "name": "Sunday", "parent": "Sets"}, {"op": "add", "playlist": "Sets/Sunday", "tracks": ["5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"], "unique": true}, {"op": "reorder", "playlist": "Sets/Friday", "positions": [3, 4], "to": 0}, {"op": "rules", "smartlist": "Sets/Peak time", "rules": ["bpm>=128", "energy>=7"]}]}}
+{"jsonrpc": "2.0", "id": 1, "method": "plan.playlists", "params": {"operations": [{"op": "create", "kind": "playlist", "name": "Sunday", "parent": "Sets"}, {"op": "add", "playlist": "Sets/Sunday", "tracks": ["5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"], "unique": true}, {"op": "reorder", "playlist": "Sets/Friday", "positions": [3, 4], "to": 0}, {"op": "remove", "playlist": "Crates/Techno", "tracks": ["5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"]}, {"op": "rules", "smartlist": "Sets/Peak time", "rules": ["bpm>=128", "energy>=7"]}]}}
+```
+
+### `plan.folders`
+
+Plan adding and removing library folders. Give at least one folder.
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `add` | array of string | no | Folders to add; one holding library folders replaces them. |
+| `remove` | array of string | no | Library folders to remove. Their tracks stay. |
+
+**Result**
+
+A `planned` (see [Shared types](#shared-types)).
+
+**Errors:** operation failed (`-32001`) with `not_found` for a folder to add that does not exist, and `invalid_argument` for no folder, a folder already listed or inside a listed one, or one to remove that is not listed.
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "plan.folders", "params": {"add": ["/home/me/Music"], "remove": ["/media/old/Music"]}}
 ```
 
 ### `plan.restore`
@@ -826,17 +907,17 @@ As in the [`tunedex-tracks`](json.md#tunedex-tracks) document.
 
 ### `tree_node`
 
-A folder, playlist or smartlist; tracks is null for folders.
+A folder, playlist, crate or smartlist; tracks is null for folders.
 
 | Name | Type | Required | Meaning |
 |---|---|---|---|
 | `id` | string | yes | The node's id; it stays the same while the node exists, through renames and moves. |
 | `name` | string | yes | The node's name. |
-| `kind` | `"folder"` \| `"playlist"` \| `"smartlist"` | yes |  |
+| `kind` | `"folder"` \| `"playlist"` \| `"crate"` \| `"smartlist"` | yes |  |
 | `depth` | integer | yes | 0 at the top of the tree. |
-| `tracks` | integer or null | yes | Tracks of a playlist or smartlist. |
+| `tracks` | integer or null | yes | Tracks of a playlist, crate or smartlist. |
 | `path` | string | yes | The path to give as a playlist filter, such as Sets/Friday. |
-| `entries` | integer or null | yes | A playlist's entries, a repeated track counted each time; null for folders and smartlists. |
+| `entries` | integer or null | yes | A playlist's entries, a repeated track counted each time; null for folders, crates and smartlists. |
 
 ### `apply_result`
 

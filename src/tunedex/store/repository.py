@@ -20,7 +20,16 @@ from tunedex.model.ids import NodeId, TrackId
 from tunedex.model.key import Key
 from tunedex.model.library import Library
 from tunedex.model.paths import normalize_path
-from tunedex.model.playlist import Folder, MatchMode, Node, Playlist, Rule, Smartlist
+from tunedex.model.playlist import (
+    Crate,
+    Folder,
+    MatchMode,
+    Node,
+    Playlist,
+    Rule,
+    Smartlist,
+    held,
+)
 from tunedex.model.track import DATE_FIELDS, INT_FIELDS, TEXT_FIELDS, Track
 from tunedex.model.unmapped import JSONValue
 from tunedex.store.database import open_database, open_read_only, transaction
@@ -29,6 +38,7 @@ from tunedex.store.file_state import FileState
 from tunedex.store.migrations import Migration
 from tunedex.store.operations import (
     AddImportedTrack,
+    AddLibraryFolder,
     AddTrack,
     CopyNodes,
     EditTrack,
@@ -45,6 +55,7 @@ from tunedex.store.operations import (
     RefreshState,
     RegisterSource,
     RelocateTrack,
+    RemoveLibraryFolder,
     ReplacePlaylists,
     UpdateImportedTrack,
     UpdateTrack,
@@ -204,6 +215,20 @@ class Store:
         states = [_file_state_from_row(row) for row in rows]
         return {state.track_id: state for state in states}
 
+    def file_states_matching(self, size: int, quick_hash: str) -> dict[TrackId, FileState]:
+        """File states of every track whose file had this size and quick hash."""
+        rows = self._db.execute(
+            f"SELECT {_FILE_STATE_COLUMNS} FROM file_state WHERE size = ? AND quick_hash = ?",
+            (size, quick_hash),
+        ).fetchall()
+        states = [_file_state_from_row(row) for row in rows]
+        return {state.track_id: state for state in states}
+
+    def library_folders(self) -> list[str]:
+        """The library's music folders, normalized, in the order they were added."""
+        rows = self._db.execute("SELECT path FROM library_folders ORDER BY position")
+        return [path for (path,) in rows]
+
     def apply_operations(
         self, operations: Sequence[LibraryOperation], *, expected_revision: int | None = None
     ) -> None:
@@ -282,6 +307,21 @@ class Store:
                 self._merge(keeper, merged)
             case IgnoreDuplicates(track_ids):
                 self._ignore_duplicates(track_ids)
+            case AddLibraryFolder(path):
+                try:
+                    self._db.execute(
+                        "INSERT INTO library_folders (path, position)"
+                        " SELECT ?, coalesce(max(position), -1) + 1 FROM library_folders",
+                        (normalize_path(path),),
+                    )
+                except sqlite3.IntegrityError:
+                    raise ConflictError(f"{path} is already a library folder") from None
+            case RemoveLibraryFolder(path):
+                cursor = self._db.execute(
+                    "DELETE FROM library_folders WHERE path = ?", (normalize_path(path),)
+                )
+                if cursor.rowcount == 0:
+                    raise NotFoundError(f"{path} is not a library folder")
 
     def _merge(self, keeper: Track, merged: Sequence[TrackId]) -> None:
         if keeper.id in merged:
@@ -879,9 +919,7 @@ class Store:
             raise ValidationError("Store", "parent_id", f"{row[1]!r} is a {row[0]}, not a folder")
 
     def _check_entries(self, node: Node) -> None:
-        wanted = {
-            str(entry) for n in _subtree(node) if isinstance(n, Playlist) for entry in n.entries
-        }
+        wanted = {str(entry) for n in _subtree(node) for entry in held(n)}
         if not wanted:
             return
         known = {
@@ -946,6 +984,8 @@ class Store:
                     stack.extend((node.id, i, child) for i, child in enumerate(node.children))
                 elif isinstance(node, Playlist):
                     entry_rows.extend((str(node.id), i, str(e)) for i, e in enumerate(node.entries))
+                elif isinstance(node, Crate):
+                    entry_rows.extend((str(node.id), i, str(t)) for i, t in enumerate(node.tracks))
                 else:
                     rule_rows.extend(
                         (str(node.id), i, r.field, r.operator, json.dumps(list(r.values)))
@@ -1050,6 +1090,8 @@ class Store:
                 return Folder(children=tuple(build(c) for c in children[node_id]), **common)
             if kind == "playlist":
                 return Playlist(entries=tuple(entries[node_id]), **common)
+            if kind == "crate":
+                return Crate(tracks=tuple(entries[node_id]), **common)
             return Smartlist(match=MatchMode(match_mode), rules=tuple(rules[node_id]), **common)
 
         return tuple(build(row) for row in sorted(roots, key=lambda r: r[2]))
@@ -1078,9 +1120,15 @@ def _file_state_from_row(row: Row) -> FileState:
 
 
 def _node_kind(node: Node) -> str:
-    if isinstance(node, Folder):
-        return "folder"
-    return "playlist" if isinstance(node, Playlist) else "smartlist"
+    match node:
+        case Folder():
+            return "folder"
+        case Playlist():
+            return "playlist"
+        case Crate():
+            return "crate"
+        case Smartlist():
+            return "smartlist"
 
 
 def _dump_unmapped(unmapped: Mapping[str, JSONValue]) -> str | None:

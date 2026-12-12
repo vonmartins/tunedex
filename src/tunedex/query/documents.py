@@ -11,7 +11,15 @@ from tunedex.model.encoding import to_json
 from tunedex.model.track import Track
 from tunedex.model.unmapped import JSONValue
 from tunedex.planning.deduplicating import Group
-from tunedex.query.browse import NodeView, Status, TrackView, TreeNode, present
+from tunedex.query.browse import (
+    FieldValues,
+    LibraryFolder,
+    NodeView,
+    Status,
+    TrackView,
+    TreeNode,
+    present,
+)
 
 STATUS_FORMAT = "tunedex-status"
 TRACKS_FORMAT = "tunedex-tracks"
@@ -19,6 +27,8 @@ TRACK_FORMAT = "tunedex-track"
 PLAYLISTS_FORMAT = "tunedex-playlists"
 PLAYLIST_FORMAT = "tunedex-playlist"
 DUPES_FORMAT = "tunedex-dupes"
+FOLDERS_FORMAT = "tunedex-folders"
+VALUES_FORMAT = "tunedex-values"
 
 
 def status_document(home: Path, library_exists: bool, summary: Status) -> dict[str, JSONValue]:
@@ -30,6 +40,7 @@ def status_document(home: Path, library_exists: bool, summary: Status) -> dict[s
         "tracks": summary.tracks,
         "missing": summary.missing,
         "playlists": summary.playlists,
+        "crates": summary.crates,
         "smartlists": summary.smartlists,
         "folders": summary.folders,
         "sources": [
@@ -78,6 +89,25 @@ def track_document(view: TrackView) -> dict[str, JSONValue]:
 
 def playlists_document(tree: Sequence[TreeNode]) -> dict[str, JSONValue]:
     return {"format": PLAYLISTS_FORMAT, "version": 1, "nodes": [to_json(node) for node in tree]}
+
+
+def values_document(found: FieldValues) -> dict[str, JSONValue]:
+    return {
+        "format": VALUES_FORMAT,
+        "version": 1,
+        "field": found.field,
+        "values": [{"value": v.value, "count": v.count} for v in found.values],
+        "total": found.total,
+        "empty": found.empty,
+    }
+
+
+def folders_document(folders: Sequence[LibraryFolder]) -> dict[str, JSONValue]:
+    return {
+        "format": FOLDERS_FORMAT,
+        "version": 1,
+        "folders": [{"path": f.path, "found": f.found} for f in folders],
+    }
 
 
 def playlist_document(view: NodeView) -> dict[str, JSONValue]:

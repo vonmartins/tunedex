@@ -27,7 +27,7 @@ from tunedex.model.cue import Cue, CueKind
 from tunedex.model.ids import NodeId, TrackId, new_node_id
 from tunedex.model.key import Key
 from tunedex.model.library import Library
-from tunedex.model.playlist import Folder, Node, Playlist
+from tunedex.model.playlist import Crate, Folder, Node, Playlist, held
 from tunedex.model.track import Track
 from tunedex.timing.apply import CaseReader, onto_app_timeline, onto_file_timeline, read_case
 from tunedex.timing.table import Correction, Offsets, mixxx_offsets
@@ -426,7 +426,7 @@ class MixxxWriter:
         crates = _lists(db, "SELECT id, name, locked FROM crates ORDER BY name, id")
         written: dict[tuple[str, int], NodeId] = {}
         for node in nodes:
-            if not isinstance(node, Playlist):
+            if not isinstance(node, Playlist | Crate):
                 continue
             target = _target(node, places, links)
             known = playlists if target.kind == "playlist" else crates
@@ -442,7 +442,7 @@ class MixxxWriter:
                     f"the Mixxx {target.kind} {known[mixxx_id][0]!r} is locked and was not changed"
                 )
                 continue
-            entries = [ids[e] for e in node.entries if e in ids]
+            entries = [ids[e] for e in held(node) if e in ids]
             if target.kind == "playlist":
                 mixxx_id = self._write_playlist(db, mixxx_id, target.name, entries)
             else:
@@ -552,10 +552,17 @@ def _view(
             data = child.unmapped.get(reader.NAME)
             mixxx_id = data.get("id") if isinstance(data, dict) else None
             node_id = written.get((kind, mixxx_id)) if isinstance(mixxx_id, int) else None
-            if node_id is not None and isinstance(child, Playlist):
+            if node_id is None:
+                continue
+            if isinstance(child, Playlist):
                 entries = tuple(e for e in child.entries if e in kept_ids)
                 children.append(
                     Playlist(id=node_id, name=child.name, entries=entries, unmapped=child.unmapped)
+                )
+            elif isinstance(child, Crate):
+                tracks = tuple(t for t in child.tracks if t in kept_ids)
+                children.append(
+                    Crate(id=node_id, name=child.name, tracks=tracks, unmapped=child.unmapped)
                 )
         view_folders.append(Folder(id=new_node_id(), name=folder.name, children=tuple(children)))
     return Library.build(kept.values(), view_folders)
@@ -589,27 +596,30 @@ def _places(library: Library) -> dict[NodeId, _Place]:
     return places
 
 
-_FOLDER_KINDS = {"folder:Playlists": "playlist", "folder:Crates": "crate"}
+_LINKED_FOLDERS = frozenset({"folder:Playlists", "folder:Crates"})
 
 
-def _target(node: Playlist, places: Mapping[NodeId, _Place], links: Mapping[NodeId, str]) -> _List:
-    """Where a playlist goes in Mixxx: its linked list, or a list named by its path.
+def _target(
+    node: Playlist | Crate, places: Mapping[NodeId, _Place], links: Mapping[NodeId, str]
+) -> _List:
+    """Where a playlist or crate goes in Mixxx: its linked list of the same kind, or a
+    list of its kind named by its path.
 
     The name is the path below the nearest folder linked to Mixxx's ``Playlists`` or
-    ``Crates``, or the whole path. Unlinked playlists below ``Crates`` become crates.
+    ``Crates``, or the whole path.
     """
     place = places[node.id]
-    name_parts, folder_kind = place.path, None
+    name_parts = place.path
     for depth, ancestor in enumerate(place.ancestors):
-        kind = _FOLDER_KINDS.get(links.get(ancestor, ""))
-        if kind is not None:
-            name_parts, folder_kind = place.path[len(place.path) - depth - 1 :], kind
+        if links.get(ancestor, "") in _LINKED_FOLDERS:
+            name_parts = place.path[len(place.path) - depth - 1 :]
             break
     name = " / ".join(name_parts)
+    own = "crate" if isinstance(node, Crate) else "playlist"
     kind, _sep, mixxx_id = links.get(node.id, "").partition(":")
-    if kind in ("playlist", "crate") and mixxx_id.isdigit():
-        return _List(kind, name, int(mixxx_id))
-    return _List(folder_kind or "playlist", name, None)
+    if kind == own and mixxx_id.isdigit():
+        return _List(own, name, int(mixxx_id))
+    return _List(own, name, None)
 
 
 def _columns(name: str, value: object) -> dict[str, object]:

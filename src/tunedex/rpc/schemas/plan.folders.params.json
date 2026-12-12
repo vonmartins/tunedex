@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.folders.params.json",
+  "title": "Plan adding and removing library folders. Give at least one folder.",
+  "type": "object",
+  "properties": {
+    "add": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Folders to add; one holding library folders replaces them."
+    },
+    "remove": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Library folders to remove. Their tracks stay."
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

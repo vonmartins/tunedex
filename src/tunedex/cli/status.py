@@ -36,7 +36,8 @@ def status(
     lines.append((tracks, "missing" if summary.missing else None))
     lines.append(
         (
-            f"Playlists: {summary.playlists}, smartlists: {summary.smartlists},"
+            f"Playlists: {summary.playlists}, crates: {summary.crates},"
+            f" smartlists: {summary.smartlists},"
             f" folders: {summary.folders}",
             None,
         )

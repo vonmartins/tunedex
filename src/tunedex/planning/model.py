@@ -13,7 +13,7 @@ from tunedex.timing.report import TimingReport
 
 TrackChangeKind = Literal["added", "updated", "moved", "missing", "present", "merged"]
 NodeChangeKind = Literal["added", "updated", "removed"]
-NodeKind = Literal["folder", "playlist", "smartlist"]
+NodeKind = Literal["folder", "playlist", "crate", "smartlist"]
 ApplyStatus = Literal["applied", "declined", "nothing"]
 
 LIBRARY_TARGET = "library"
@@ -53,6 +53,14 @@ class TrashFile:
     path: str
     size: int
     mtime_ns: int
+
+
+@dataclass(frozen=True, slots=True)
+class FolderChange:
+    """A library folder added to or removed from the list of music folders."""
+
+    change: Literal["added", "removed"]
+    path: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -174,6 +182,8 @@ class Plan:
     """Files whose tags are written, with their fields: the file's value, then the library's."""
     timing: TimingReport | None = None
     """How the cue and grid times read or written were moved between timelines."""
+    folders: tuple[FolderChange, ...] = ()
+    """Library folders added or removed (library folder plans only)."""
 
     @property
     def files(self) -> tuple[FileChange, ...]:

@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.folders.result.json",
+  "title": "Plan adding and removing library folders. Give at least one folder.",
+  "$ref": "defs.json#/$defs/planned"
+}

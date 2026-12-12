@@ -17,7 +17,7 @@ from tunedex.model.cue import Cue, CueKind
 from tunedex.model.ids import NodeId
 from tunedex.model.key import Key, Mode
 from tunedex.model.library import Library
-from tunedex.model.playlist import Folder, Playlist, Smartlist
+from tunedex.model.playlist import Crate, Folder, Playlist, Smartlist
 from tunedex.model.track import Track
 
 ADAPTER = MixxxAdapter(running=lambda: False)
@@ -373,10 +373,10 @@ def test_imported_crate_written_back(mixxx: MixxxDatabase) -> None:
     (crates,) = [n for n in root.children if n.name == "Crates"]
     assert isinstance(crates, Folder)
     (techno,) = crates.children
-    assert isinstance(techno, Playlist)
+    assert isinstance(techno, Crate)
     b_id = by_path(library, "/music/b.mp3").id
     new_crates = dataclasses.replace(
-        crates, children=(dataclasses.replace(techno, entries=(*techno.entries, b_id)),)
+        crates, children=(dataclasses.replace(techno, tracks=(*techno.tracks, b_id)),)
     )
     root = dataclasses.replace(
         root, children=tuple(new_crates if n.name == "Crates" else n for n in root.children)
@@ -513,21 +513,36 @@ def test_linked_list_created_again(mixxx: MixxxDatabase) -> None:
     assert name == "Peak" and f"playlist:{new_id}" in write_plan.node_keys.values()
 
 
-def test_new_playlist_among_crate_copies(mixxx: MixxxDatabase) -> None:
+def test_playlist_among_crate_copies(mixxx: MixxxDatabase) -> None:
     a = mixxx.add_track("/music/a.mp3")
     mixxx.add_crate("Techno", [a])
     mixxx.close()
     library, links = imported(mixxx.path)
     root, playlists, crates = copies(library)
-    house = Playlist(name="House", entries=(by_path(library, "/music/a.mp3").id,))
-    crates = dataclasses.replace(crates, children=(*crates.children, house))
+    warmup = Playlist(name="Warmup", entries=(by_path(library, "/music/a.mp3").id,))
+    crates = dataclasses.replace(crates, children=(*crates.children, warmup))
     library = dataclasses.replace(
         library, playlists=(dataclasses.replace(root, children=(playlists, crates)),)
     )
 
     written(plan(library, mixxx.path, node_links=links))
 
-    assert rows(mixxx.path, "SELECT name FROM crates ORDER BY name") == [("House",), ("Techno",)]
+    assert rows(mixxx.path, "SELECT name FROM crates ORDER BY name") == [("Techno",)]
+    assert rows(mixxx.path, "SELECT name FROM Playlists WHERE hidden = 0") == [("Warmup",)]
+
+
+def test_new_crate(mixxx: MixxxDatabase) -> None:
+    a = mixxx.add_track("/music/a.mp3")
+    mixxx.close()
+    library = read(mixxx.path)
+    house = Crate(name="House", tracks=(by_path(library, "/music/a.mp3").id,))
+    library = dataclasses.replace(library, playlists=(Folder(name="Bins", children=(house,)),))
+
+    written(plan(library, mixxx.path))
+
+    assert rows(mixxx.path, "SELECT name FROM crates") == [("Bins / House",)]
+    assert rows(mixxx.path, "SELECT track_id FROM crate_tracks") == [(a,)]
+    assert rows(mixxx.path, "SELECT count(*) FROM Playlists WHERE hidden = 0") == [(0,)]
 
 
 def test_own_playlist_renamed_after_an_export(mixxx: MixxxDatabase) -> None:

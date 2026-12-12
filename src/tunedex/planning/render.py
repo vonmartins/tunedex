@@ -72,6 +72,18 @@ def plan_lines(plan: Plan, *, limit: int = 20) -> list[Line]:
     if plan.nodes or plan.untouched_nodes:
         lines.append(_line(_node_summary(plan), "heading"))
         lines.extend(_bounded(plan.nodes, limit, _node_lines, "playlists"))
+    if plan.folders:
+        counts = Counter(f.change for f in plan.folders)
+        parts = [f"{counts[k]} {k}" for k in ("added", "removed") if counts[k]]
+        lines.append(_line("Library folders: " + ", ".join(parts), "heading"))
+        lines.extend(
+            _bounded(
+                plan.folders,
+                limit,
+                lambda f: [_line(f"  {'+' if f.change == 'added' else '-'} {f.path}", f.change)],
+                "folders",
+            )
+        )
     if plan.tags:
         snapshot = file_size(plan.snapshot_bytes)
         lines.append(
@@ -282,6 +294,7 @@ def to_json(plan: Plan, result: ApplyResult | None = None) -> dict[str, JSONValu
         "rebased": plan.rebased,
         "playlists": [_node_json(n) for n in plan.nodes],
         "untouched_playlists": plan.untouched_nodes,
+        "folders": [{"change": f.change, "path": f.path} for f in plan.folders],
         "files": [_file_json(f) for f in plan.files],
         "trash": [_trash_json(f) for f in plan.trash],
         "losses": [_loss_json(loss) for loss in plan.losses],

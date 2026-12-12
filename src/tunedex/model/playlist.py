@@ -1,4 +1,4 @@
-"""The playlist tree: folders, playlists and smartlists."""
+"""The playlist tree: folders, playlists, crates and smartlists."""
 
 import enum
 import uuid
@@ -55,6 +55,25 @@ class Playlist:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Crate:
+    """A set of tracks, each at most once. The order is kept but means nothing."""
+
+    name: str
+    tracks: tuple[TrackId, ...] = ()
+    id: NodeId = field(default_factory=new_node_id)
+    unmapped: Mapping[str, JSONValue] = field(default_factory=dict[str, JSONValue])
+
+    def __post_init__(self) -> None:
+        _check_node(self, "Crate")
+        tracks = tuple(self.tracks)
+        if any(not isinstance(t, uuid.UUID) for t in tracks):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise ValidationError("Crate", "tracks", "must contain track identifiers")
+        if len(set(tracks)) != len(tracks):
+            raise ValidationError("Crate", "tracks", "must not repeat a track")
+        set_field(self, "tracks", tracks)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Smartlist:
     """A list defined by rules; it holds no tracks of its own."""
 
@@ -88,14 +107,25 @@ class Folder:
     def __post_init__(self) -> None:
         _check_node(self, "Folder")
         children = tuple(self.children)
-        if any(not isinstance(c, Folder | Playlist | Smartlist) for c in children):  # pyright: ignore[reportUnnecessaryIsInstance]
+        if any(not isinstance(c, Folder | Playlist | Crate | Smartlist) for c in children):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise ValidationError(
-                "Folder", "children", "must contain folders, playlists or smartlists, not tracks"
+                "Folder",
+                "children",
+                "must contain folders, playlists, crates or smartlists, not tracks",
             )
         set_field(self, "children", children)
 
 
-Node: TypeAlias = Folder | Playlist | Smartlist
+Node: TypeAlias = Folder | Playlist | Crate | Smartlist
+
+
+def held(node: Node) -> tuple[TrackId, ...]:
+    """The tracks a playlist (its entries) or a crate holds; none for other nodes."""
+    if isinstance(node, Playlist):
+        return node.entries
+    if isinstance(node, Crate):
+        return node.tracks
+    return ()
 
 
 def _check_node(node: Node, entity: str) -> None:
