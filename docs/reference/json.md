@@ -6,13 +6,15 @@ Every document starts with `format`, which names it, and `version`. A new versio
 
 | Format | Version | Printed by |
 |---|---|---|
-| [`tunedex-plan`](#tunedex-plan) | 3 | `scan`, `relocate`, `fix`, `enrich`, `dupes --merge`, `write-tags`, `rename`, `import mixxx`, `import beets`, `export m3u`, `export mixxx` |
+| [`tunedex-plan`](#tunedex-plan) | 3 | `scan`, `folders add`, `folders remove`, `relocate`, `fix`, `enrich`, `dupes --merge`, `write-tags`, `rename`, `import mixxx`, `import beets`, `export m3u`, `export mixxx` |
 | [`tunedex-status`](#tunedex-status) | 1 | `status` |
 | [`tunedex-tracks`](#tunedex-tracks) | 1 | `list` |
 | [`tunedex-track`](#tunedex-track) | 1 | `show` |
 | [`tunedex-playlists`](#tunedex-playlists) | 1 | `playlists` |
 | [`tunedex-playlist`](#tunedex-playlist) | 1 | `library.playlist` in [`tunedex rpc`](rpc.md) |
 | [`tunedex-dupes`](#tunedex-dupes) | 1 | `dupes` |
+| [`tunedex-folders`](#tunedex-folders) | 1 | `folders` |
+| [`tunedex-values`](#tunedex-values) | 1 | `values` |
 | [`tunedex-snapshots`](#tunedex-snapshots) | 1 | `snapshot list` |
 | [`tunedex-restore`](#tunedex-restore) | 1 | `snapshot restore` |
 
@@ -50,6 +52,7 @@ Conventions in every format:
     }
   ],
   "untouched_playlists": 0,
+  "folders": [],
   "files": [
     {
       "path": "/home/ana/playlists/Sets/Friday.m3u8",
@@ -95,8 +98,9 @@ Conventions in every format:
 | `tracks` | array of [track changes](#track-change) | Tracks added, updated, moved, missing, present again or merged. A renamed file is a moved track. |
 | `refreshed` | integer | Files whose recorded state was refreshed without any field change (scans only). |
 | `rebased` | integer | Tracks whose import base was updated without any field change (imports only). |
-| `playlists` | array of [playlist changes](#playlist-change) | Folders, playlists and smartlists added, updated or removed. |
+| `playlists` | array of [playlist changes](#playlist-change) | Folders, playlists, crates and smartlists added, updated or removed. |
 | `untouched_playlists` | integer | Playlists in the target that the library does not have. They are left alone (exports only). |
+| `folders` | array | Library folders added or removed (`tunedex folders add` and `remove` only): `change` (`added` or `removed`) and `path`. |
 | `files` | array of [file changes](#file-change) | Every file the apply would write (exports only). |
 | `trash` | array | Audio files the apply would move to the system trash (`dupes --merge`): `path` and `bytes`. |
 | `losses` | array of [losses](#loss) | What the target cannot keep. |
@@ -167,7 +171,7 @@ See [Timing offsets](../guides/timing.md).
 |---|---|---|
 | `change` | string | `added`, `updated` or `removed`. |
 | `path` | array of strings | The names from the top folder down to this node. |
-| `kind` | string | `folder`, `playlist` or `smartlist`. |
+| `kind` | string | `folder`, `playlist`, `crate` or `smartlist`. |
 | `entries_added`, `entries_removed` | arrays of strings | Paths of the tracks added to or removed from the playlist. |
 | `reordered` | boolean | Whether the order of the entries changed. |
 | `renamed_from` | array of strings or null | The previous path of a renamed node. |
@@ -226,6 +230,7 @@ See [Timing offsets](../guides/timing.md).
   "tracks": 4,
   "missing": 0,
   "playlists": 2,
+  "crates": 0,
   "smartlists": 0,
   "folders": 1,
   "sources": [{"name": "mixxx", "imported_at": "2026-10-30T19:20:02+00:00"}],
@@ -246,7 +251,7 @@ See [Timing offsets](../guides/timing.md).
 | `home` | string | The home directory in use. |
 | `library_exists` | boolean | `false` when nothing was applied to this home yet. The counts are then 0. |
 | `tracks`, `missing` | integers | Tracks in the library, and how many of their files are not on this computer. |
-| `playlists`, `smartlists`, `folders` | integers | Nodes in the playlist tree. |
+| `playlists`, `crates`, `smartlists`, `folders` | integers | Nodes in the playlist tree. |
 | `sources` | array | Each source imported from, with `name` and `imported_at`. |
 | `snapshots` | array | The newest snapshot of each target: `target`, `id`, `created_at`, `reason`. |
 | `duplicate_groups` | integer | Groups that `tunedex dupes` would report. |
@@ -350,7 +355,7 @@ The example is shortened: every [track](#track) field is always present. Over `t
 |---|---|---|
 | `track` | [track](#track) | Every field of the track (shortened in the example). |
 | `present` | boolean | Whether the file is on this computer. |
-| `playlists` | array of strings | Paths of the playlists and smartlists that hold the track, in tree order. |
+| `playlists` | array of strings | Paths of the playlists, crates and smartlists that hold the track, in tree order. |
 | `sources` | array of strings | The sources it was imported from, sorted. |
 
 ## `tunedex-playlists`
@@ -371,17 +376,17 @@ The example is shortened: every [track](#track) field is always present. Over `t
 
 | Field | Type | Meaning |
 |---|---|---|
-| `nodes` | array | Each folder, playlist and smartlist, in tree order. |
+| `nodes` | array | Each folder, playlist, crate and smartlist, in tree order. |
 | `nodes[].id` | string | The node's id. It stays the same while the node exists, also when it is renamed or moved. |
-| `nodes[].kind` | string | `folder`, `playlist` or `smartlist`. |
+| `nodes[].kind` | string | `folder`, `playlist`, `crate` or `smartlist`. A crate holds each track once and has no order of its own: its tracks have no `position`. |
 | `nodes[].depth` | integer | 0 for the top level. |
-| `nodes[].tracks` | integer or null | Tracks in a playlist or selected by a smartlist; `null` for folders. |
+| `nodes[].tracks` | integer or null | Tracks in a playlist or crate, or selected by a smartlist; `null` for folders. |
 | `nodes[].path` | string | The path that `--playlist` takes, such as `Sets/Friday`. `--playlist` also takes the `id`, which works for names that hold a `/`. |
-| `nodes[].entries` | integer or null | A playlist's entries, a repeated track counted each time; `null` for folders and smartlists. When it is above `tracks`, the playlist repeats tracks. |
+| `nodes[].entries` | integer or null | A playlist's entries, a repeated track counted each time; `null` for folders, crates and smartlists. When it is above `tracks`, the playlist repeats tracks. |
 
 ## `tunedex-playlist`
 
-**Version 1.** One folder, playlist or smartlist, as `library.playlist` in [`tunedex rpc`](rpc.md) gives it.
+**Version 1.** One folder, playlist, crate or smartlist, as `library.playlist` in [`tunedex rpc`](rpc.md) gives it.
 
 ```json
 {
@@ -410,6 +415,56 @@ The example is shortened: every [track](#track) field is always present. Over `t
 | `node.rules` | array or null | A smartlist's rules; `null` for other nodes. |
 | `node.rules[].field`, `node.rules[].op`, `node.rules[].values` | | The rule as stored. |
 | `node.rules[].where` | string or null | The rule as a [`--where` expression](rules.md#-where), or `null` when no where expression can write it, such as `starts_with`. |
+
+## `tunedex-values`
+
+**Version 1.** The distinct values of one field among the selected tracks, as `tunedex values FIELD --json` and `library.values` in [`tunedex rpc`](rpc.md) give them.
+
+```json
+{
+  "format": "tunedex-values",
+  "version": 1,
+  "field": "genre",
+  "values": [
+    {"value": "Techno", "count": 340},
+    {"value": "House", "count": 212}
+  ],
+  "total": 3,
+  "empty": 12
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `field` | string | The field, as [`--where`](rules.md#-where) names it. |
+| `values` | array | The values, most held first, then by value. |
+| `values[].value` | string, number | The value, as track documents give it, with `key` in Open Key notation and dates as ISO text. |
+| `values[].count` | integer | How many selected tracks hold it. |
+| `total` | integer | The number of distinct values, before `--limit`. |
+| `empty` | integer | Selected tracks without a value. They are not listed. |
+
+Values are grouped as `--where` compares them, so `FIELD=VALUE` with a listed value selects exactly `count` tracks. Text values that differ only in case are one value, shown in the spelling most of its tracks use. On `tags`, each tag counts on its own. A value is listed as stored, whatever characters it holds: `--where` takes everything after the operator as the value, without its outer spaces.
+
+## `tunedex-folders`
+
+**Version 1.** The library folders, as `tunedex folders --json` and `library.folders` in [`tunedex rpc`](rpc.md) give them. `tunedex scan` with no folder scans them all.
+
+```json
+{
+  "format": "tunedex-folders",
+  "version": 1,
+  "folders": [
+    {"path": "/home/ana/Music", "found": true},
+    {"path": "/media/usb/Music", "found": false}
+  ]
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `folders` | array | The library folders, in the order they were added. |
+| `folders[].path` | string | The folder, absolute, with `/` between its parts. |
+| `folders[].found` | boolean | Whether it is a folder on this computer now. A scan skips the ones not found and leaves their tracks as they are. |
 
 ## `tunedex-dupes`
 

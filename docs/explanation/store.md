@@ -10,10 +10,12 @@ The schema is defined in plain SQL files shipped with tunedex, under [`src/tuned
 |---|---|
 | `tracks` | One row per track: its id, paths and every tag. |
 | `cues`, `beat_markers`, `tags`, `track_tags` | A track's cues and loops, beat grid and free tags. |
-| `playlist_nodes`, `playlist_entries`, `smartlist_rules` | The playlist tree, the tracks in each playlist, in order, and smartlist rules. |
+| `playlist_nodes`, `playlist_entries`, `smartlist_rules` | The playlist tree (folders, playlists, crates and smartlists), the tracks in each playlist, in order, or in each crate, once each, and smartlist rules. |
 | `file_state` | What the last scan saw of each file: size, time, quick hash. |
+| `library_folders` | The music folders that `tunedex scan` scans when it is given no folder. |
 | `sources`, `source_values` | Each import source, and the values it gave each track the last time. |
 | `sync_state` | What was last exported to each target. |
+| `node_links` | Which tunedex node each imported or exported playlist, crate or folder is linked to. |
 | `merges`, `not_duplicates` | Merged tracks, and groups marked as not duplicates. |
 
 The conventions are the same as in the [JSON formats](../reference/json.md): ids are UUID text, times are integer microseconds, and dates are ISO 8601 text.
