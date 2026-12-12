@@ -12,7 +12,7 @@ from tunedex.model.encoding import to_json as json_value
 from tunedex.model.ids import NodeId, TrackId
 from tunedex.model.library import Library
 from tunedex.model.paths import normalize_path
-from tunedex.model.playlist import Folder, Playlist
+from tunedex.model.playlist import Crate, Folder, Playlist
 from tunedex.model.unmapped import JSONValue
 from tunedex.planning.errors import UnknownPlaylistError
 from tunedex.planning.tree import PlacedNode, by_path, kind_of, show_path, walk
@@ -81,6 +81,9 @@ def _fingerprint(placed: PlacedNode, library: Library, capabilities: Capabilitie
         document["entries"] = [
             _track_document(library, entry, capabilities) for entry in node.entries
         ]
+    elif isinstance(node, Crate):
+        in_order = sorted(node.tracks, key=lambda t: library.tracks[t].path)
+        document["tracks"] = [_track_document(library, t, capabilities) for t in in_order]
     else:
         document["match"] = node.match.value
         document["rules"] = json_value(node.rules)

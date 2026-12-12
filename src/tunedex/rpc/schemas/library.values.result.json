@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/library.values.result.json",
+  "title": "The distinct values of one track field among the selected tracks, most held first, grouped as where compares them: field=value selects count tracks.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "tunedex-values"
+    },
+    "version": {
+      "const": 1
+    },
+    "field": {
+      "type": "string"
+    },
+    "values": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "string",
+              "number"
+            ],
+            "description": "The value as where takes it: key in Open Key notation, dates as ISO text."
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many selected tracks hold it."
+          }
+        },
+        "required": [
+          "count",
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "total": {
+      "type": "integer",
+      "description": "The number of distinct values before limit."
+    },
+    "empty": {
+      "type": "integer",
+      "description": "Selected tracks without a value."
+    }
+  },
+  "required": [
+    "empty",
+    "field",
+    "format",
+    "total",
+    "values",
+    "version"
+  ],
+  "additionalProperties": false
+}

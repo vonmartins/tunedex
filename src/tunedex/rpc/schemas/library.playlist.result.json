@@ -23,6 +23,7 @@
           "enum": [
             "folder",
             "playlist",
+            "crate",
             "smartlist"
           ]
         },
@@ -38,7 +39,7 @@
               "type": "null"
             }
           ],
-          "description": "Tracks of a playlist or smartlist."
+          "description": "Tracks of a playlist, crate or smartlist."
         },
         "entries": {
           "anyOf": [

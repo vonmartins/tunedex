@@ -25,6 +25,7 @@
             "enum": [
               "folder",
               "playlist",
+              "crate",
               "smartlist"
             ],
             "description": "create: the kind."
@@ -44,7 +45,7 @@
           "position": {
             "type": "integer",
             "minimum": 0,
-            "description": "create, move: the place among siblings; add: the entry position. Last when left out."
+            "description": "create, move: the place among siblings; add: the entry position (not for a crate). Last when left out."
           },
           "match": {
             "enum": [
@@ -66,7 +67,7 @@
           },
           "playlist": {
             "type": "string",
-            "description": "add, remove, reorder: the playlist's id or path.",
+            "description": "add, remove: the playlist's or crate's id or path; reorder: the playlist's.",
             "minLength": 1
           },
           "tracks": {
@@ -76,11 +77,11 @@
               "description": "The track's id or the path of its file.",
               "minLength": 1
             },
-            "description": "add: the tracks, in order."
+            "description": "add: the tracks, in order; remove: the tracks to take out of a crate."
           },
           "unique": {
             "type": "boolean",
-            "description": "add: skip tracks the playlist already holds."
+            "description": "add: skip tracks the playlist already holds. A crate always skips them."
           },
           "positions": {
             "type": "array",
@@ -88,7 +89,7 @@
               "type": "integer",
               "minimum": 0
             },
-            "description": "remove, reorder: entry positions, from 0."
+            "description": "remove: a playlist's entry positions, from 0 (a crate takes tracks); reorder: entry positions."
           },
           "to": {
             "type": "integer",

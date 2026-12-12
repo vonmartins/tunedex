@@ -25,6 +25,9 @@
     "playlists": {
       "type": "integer"
     },
+    "crates": {
+      "type": "integer"
+    },
     "smartlists": {
       "type": "integer"
     },
@@ -89,6 +92,7 @@
     }
   },
   "required": [
+    "crates",
     "duplicate_groups",
     "folders",
     "format",

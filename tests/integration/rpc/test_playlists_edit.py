@@ -129,3 +129,45 @@ def test_one_copy_of_a_repeated_track_removed(client: Client, tmp_path: Path) ->
     assert [(t["id"], t["position"]) for t in after["tracks"]] == [(a, 0), (b, 1)]
     plain = client.call("library.tracks", {"playlists": [node["id"]]})
     assert {t["position"] for t in plain["tracks"]} == {None}
+
+
+def test_crate_created_filled_and_emptied(client: Client, tmp_path: Path) -> None:
+    ids = library(client, tmp_path)
+    a, b = ids["a.mp3"], ids["b.flac"]
+
+    apply(
+        client,
+        [
+            {"op": "create", "kind": "crate", "name": "Techno"},
+            {"op": "add", "playlist": "Techno", "tracks": [a, b, a]},
+            {"op": "remove", "playlist": "Techno", "tracks": [b]},
+        ],
+    )
+
+    (node,) = client.call("library.playlists")["nodes"]
+    assert (node["kind"], node["tracks"], node["entries"]) == ("crate", 1, None)
+    listed = client.call("library.tracks", {"playlists": [node["id"]], "sort": {"field": "title"}})
+    assert [(t["id"], t["position"]) for t in listed["tracks"]] == [(a, None)]
+    view = client.call("library.playlist", {"playlist": node["id"]})["node"]
+    assert (view["kind"], view["entries"]) == ("crate", None)
+
+
+def test_remove_needs_positions_or_tracks(client: Client, tmp_path: Path) -> None:
+    ids = library(client, tmp_path)
+    create = {"op": "create", "kind": "crate", "name": "Techno"}
+
+    both = client.error(
+        "plan.playlists",
+        {
+            "operations": [
+                create,
+                {"op": "remove", "playlist": "Techno", "positions": [0], "tracks": [ids["a.mp3"]]},
+            ]
+        },
+    )
+    neither = client.error(
+        "plan.playlists", {"operations": [create, {"op": "remove", "playlist": "Techno"}]}
+    )
+
+    assert both["data"]["code"] == neither["data"]["code"] == "invalid_argument"
+    assert "operation 1" in both["data"]["message"]

@@ -4,7 +4,7 @@ import pytest
 
 from tunedex.model.errors import ValidationError
 from tunedex.model.ids import new_track_id
-from tunedex.model.playlist import Folder, MatchMode, Playlist, Rule, Smartlist
+from tunedex.model.playlist import Crate, Folder, MatchMode, Playlist, Rule, Smartlist
 
 
 def test_folder_with_tracks_rejected() -> None:
@@ -86,3 +86,18 @@ def test_node_unmapped_kept() -> None:
 def test_node_identity_kept_on_rename() -> None:
     playlist = Playlist(name="old")
     assert dataclasses.replace(playlist, name="new").id == playlist.id
+
+
+def test_repeated_track_in_a_crate_rejected() -> None:
+    track = new_track_id()
+    with pytest.raises(ValidationError) as excinfo:
+        Crate(name="Techno", tracks=(track, track))
+    assert (excinfo.value.entity, excinfo.value.field) == ("Crate", "tracks")
+
+
+def test_crate_keeps_its_tracks_in_a_folder() -> None:
+    a, b = new_track_id(), new_track_id()
+    crate = Crate(name="Techno", tracks=[b, a])  # pyright: ignore[reportArgumentType]
+    folder = Folder(name="Bins", children=(crate,))
+    assert folder.children == (crate,)
+    assert crate.tracks == (b, a)

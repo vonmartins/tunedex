@@ -84,7 +84,7 @@ def test_root_as_relative_string(
     plan = scan_folder(store, "./music", clock=lambda: NOW)
 
     assert plan.operations == ()
-    assert plan.root == music
+    assert plan.roots == (music,)
 
 
 def test_nothing_changed(store: Store, music: Path) -> None:

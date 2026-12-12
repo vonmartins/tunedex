@@ -9,7 +9,7 @@ from support.files import tree_bytes
 from support.mixxx import HOT_CUE, MixxxDatabase, beat_grid
 from tunedex.adapters.mixxx import MixxxAdapter
 from tunedex.model.cue import CueKind
-from tunedex.model.playlist import Folder, Playlist
+from tunedex.model.playlist import Crate, Folder, Playlist
 from tunedex.model.track import Track
 from tunedex.planning import Engine, StaleTargetError, assume_yes
 from tunedex.planning.selection import target_name
@@ -168,7 +168,7 @@ def test_playlists_under_the_source_folder(
     assert [n.name for n in store.children()] == ["Mine", "Mixxx"]
     peak = node_at(store, "Mixxx", "Playlists", "Peak")
     assert isinstance(peak, Playlist) and len(peak.entries) == 1
-    assert isinstance(node_at(store, "Mixxx", "Crates", "Techno"), Playlist)
+    assert isinstance(node_at(store, "Mixxx", "Crates", "Techno"), Crate)
     assert [(n.change, n.path) for n in plan.nodes] == [
         ("added", ("Mixxx",)),
         ("added", ("Mixxx", "Playlists")),

@@ -214,6 +214,20 @@ class ReplacePlaylists:
     nodes: tuple[Node, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class AddLibraryFolder:
+    """Add a music folder, normalized and absolute, after the others."""
+
+    path: str
+
+
+@dataclass(frozen=True, slots=True)
+class RemoveLibraryFolder:
+    """Remove a music folder from the list. Its tracks stay as they are."""
+
+    path: str
+
+
 LibraryOperation: TypeAlias = (
     ScanOperation
     | ImportOperation
@@ -222,4 +236,6 @@ LibraryOperation: TypeAlias = (
     | MergeTracks
     | IgnoreDuplicates
     | ReplacePlaylists
+    | AddLibraryFolder
+    | RemoveLibraryFolder
 )

@@ -467,7 +467,7 @@ def test_root_help_states_the_rules() -> None:
 
 
 def test_missing_argument_is_a_usage_error(home: Path) -> None:
-    result = tunedex("--home", home, "scan")
+    result = tunedex("--home", home, "relocate")
 
     assert result.exit_code == 2
     assert "Missing argument" in ANSI_ESCAPE.sub("", result.stderr)

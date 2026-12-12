@@ -3,7 +3,7 @@ import pytest
 from tunedex.model.errors import ValidationError
 from tunedex.model.ids import new_track_id
 from tunedex.model.library import Library
-from tunedex.model.playlist import Folder, Playlist, Smartlist
+from tunedex.model.playlist import Crate, Folder, Playlist, Smartlist
 from tunedex.model.track import Track
 
 
@@ -59,3 +59,8 @@ def test_walk_yields_parents_first_with_positions() -> None:
         (inner.id, 0, "p2"),
         (None, 1, "s"),
     ]
+
+
+def test_crate_with_unknown_track_rejected() -> None:
+    with pytest.raises(ValidationError, match="crate 'Techno' references unknown track"):
+        Library(playlists=(Crate(name="Techno", tracks=(new_track_id(),)),))

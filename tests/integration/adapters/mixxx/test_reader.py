@@ -23,7 +23,7 @@ from tunedex.model.beatgrid import BeatGrid, BeatMarker
 from tunedex.model.cue import Cue, CueKind
 from tunedex.model.key import Key, Mode
 from tunedex.model.library import Library
-from tunedex.model.playlist import Folder, Playlist
+from tunedex.model.playlist import Crate, Folder, Playlist
 from tunedex.model.track import Track
 from tunedex.store import Store
 
@@ -345,8 +345,8 @@ def test_playlists_and_crates(database: MixxxDatabase) -> None:
         ("Peak", (ids["/music/a.mp3"],)),
     ]
     (techno,) = crates.children
-    assert isinstance(techno, Playlist)
-    assert techno.entries == (ids["/music/a.mp3"], ids["/music/b.mp3"])
+    assert isinstance(techno, Crate)
+    assert techno.tracks == (ids["/music/a.mp3"], ids["/music/b.mp3"])
     assert "not imported: 1 Auto DJ queue, 2 history playlists" in warnings
     assert "1 playlist entries point at tracks that were not read" in warnings
 

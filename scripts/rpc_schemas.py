@@ -103,7 +103,9 @@ def playlist_operation() -> Schema:
                 "op": enum(
                     "create", "add", "remove", "reorder", "rename", "move", "delete", "rules"
                 ),
-                "kind": described(enum("folder", "playlist", "smartlist"), "create: the kind."),
+                "kind": described(
+                    enum("folder", "playlist", "crate", "smartlist"), "create: the kind."
+                ),
                 "name": described(STRING, "create, rename: the name.", minLength=1),
                 "parent": described(
                     {"type": ["string", "null"]},
@@ -111,17 +113,26 @@ def playlist_operation() -> Schema:
                 ),
                 "position": described(
                     {**INTEGER, "minimum": 0},
-                    "create, move: the place among siblings; add: the entry position."
-                    " Last when left out.",
+                    "create, move: the place among siblings; add: the entry position"
+                    " (not for a crate). Last when left out.",
                 ),
                 "match": described(enum("all", "any"), "create, rules: a smartlist's match."),
                 "rules": described(array(rule), "create, rules: a smartlist's rules."),
-                "playlist": node_ref("add, remove, reorder: the playlist's id or path."),
-                "tracks": described(array(track_ref()), "add: the tracks, in order."),
-                "unique": described(BOOLEAN, "add: skip tracks the playlist already holds."),
+                "playlist": node_ref(
+                    "add, remove: the playlist's or crate's id or path; reorder: the playlist's."
+                ),
+                "tracks": described(
+                    array(track_ref()),
+                    "add: the tracks, in order; remove: the tracks to take out of a crate.",
+                ),
+                "unique": described(
+                    BOOLEAN,
+                    "add: skip tracks the playlist already holds. A crate always skips them.",
+                ),
                 "positions": described(
                     array({**INTEGER, "minimum": 0}),
-                    "remove, reorder: entry positions, from 0.",
+                    "remove: a playlist's entry positions, from 0 (a crate takes tracks);"
+                    " reorder: entry positions.",
                 ),
                 "to": described(
                     {**INTEGER, "minimum": 0},
@@ -297,7 +308,7 @@ def _plan() -> Schema:
                     {
                         "change": enum("added", "updated", "removed"),
                         "path": array(STRING),
-                        "kind": enum("folder", "playlist", "smartlist"),
+                        "kind": enum("folder", "playlist", "crate", "smartlist"),
                         "entries_added": array(STRING),
                         "entries_removed": array(STRING),
                         "reordered": BOOLEAN,
@@ -306,6 +317,7 @@ def _plan() -> Schema:
                 )
             ),
             "untouched_playlists": INTEGER,
+            "folders": array(result({"change": enum("added", "removed"), "path": STRING})),
             "files": array(
                 result(
                     {
@@ -458,19 +470,21 @@ def defs() -> Schema:
                         " renames and moves.",
                     ),
                     "name": described(STRING, "The node's name."),
-                    "kind": enum("folder", "playlist", "smartlist"),
+                    "kind": enum("folder", "playlist", "crate", "smartlist"),
                     "depth": described(INTEGER, "0 at the top of the tree."),
-                    "tracks": described(nullable(INTEGER), "Tracks of a playlist or smartlist."),
+                    "tracks": described(
+                        nullable(INTEGER), "Tracks of a playlist, crate or smartlist."
+                    ),
                     "path": described(
                         STRING, "The path to give as a playlist filter, such as Sets/Friday."
                     ),
                     "entries": described(
                         nullable(INTEGER),
                         "A playlist's entries, a repeated track counted each time; null for"
-                        " folders and smartlists.",
+                        " folders, crates and smartlists.",
                     ),
                 },
-                description="A folder, playlist or smartlist; tracks is null for folders.",
+                description="A folder, playlist, crate or smartlist; tracks is null for folders.",
             ),
             "apply_result": result(
                 {
@@ -590,6 +604,7 @@ def _read_methods() -> dict[str, Method]:
                     "tracks": INTEGER,
                     "missing": INTEGER,
                     "playlists": INTEGER,
+                    "crates": INTEGER,
                     "smartlists": INTEGER,
                     "folders": INTEGER,
                     "sources": array(result({"name": STRING, "imported_at": STRING})),
@@ -635,10 +650,10 @@ def _read_methods() -> dict[str, Method]:
                         {
                             "id": STRING,
                             "name": STRING,
-                            "kind": enum("folder", "playlist", "smartlist"),
+                            "kind": enum("folder", "playlist", "crate", "smartlist"),
                             "path": STRING,
                             "tracks": described(
-                                nullable(INTEGER), "Tracks of a playlist or smartlist."
+                                nullable(INTEGER), "Tracks of a playlist, crate or smartlist."
                             ),
                             "entries": described(
                                 nullable(INTEGER), "A playlist's entries; null for others."
@@ -765,6 +780,63 @@ def _read_methods() -> dict[str, Method]:
             ),
             "Where plans read and write for each app when no location is given.",
         ),
+        "library.values": (
+            params(
+                {
+                    "field": described(
+                        {**STRING, "minLength": 1}, "A field, as where names it, such as genre."
+                    ),
+                    **selection(),
+                    "limit": described(
+                        {**INTEGER, "minimum": 1}, "Only this many values, the most held first."
+                    ),
+                },
+                ("field",),
+            ),
+            result(
+                {
+                    "format": {"const": "tunedex-values"},
+                    "version": {"const": 1},
+                    "field": STRING,
+                    "values": array(
+                        result(
+                            {
+                                "value": described(
+                                    {"type": ["string", "number"]},
+                                    "The value as where takes it: key in Open Key notation,"
+                                    " dates as ISO text.",
+                                ),
+                                "count": described(INTEGER, "How many selected tracks hold it."),
+                            }
+                        )
+                    ),
+                    "total": described(INTEGER, "The number of distinct values before limit."),
+                    "empty": described(INTEGER, "Selected tracks without a value."),
+                }
+            ),
+            "The distinct values of one track field among the selected tracks, most held"
+            " first, grouped as where compares them: field=value selects count tracks.",
+        ),
+        "library.folders": (
+            params({}),
+            result(
+                {
+                    "format": {"const": "tunedex-folders"},
+                    "version": {"const": 1},
+                    "folders": array(
+                        result(
+                            {
+                                "path": described(STRING, "The folder, absolute."),
+                                "found": described(
+                                    BOOLEAN, "Whether it is a folder on this computer now."
+                                ),
+                            }
+                        )
+                    ),
+                }
+            ),
+            "The library folders, in the order they were added.",
+        ),
         "library.tracks": (
             params(
                 {
@@ -864,8 +936,17 @@ def _read_methods() -> dict[str, Method]:
 def _plan_methods() -> dict[str, Method]:
     planned: dict[str, tuple[Schema, str]] = {
         "plan.scan": (
-            params({"folder": described(STRING, "The music folder.", minLength=1)}, ("folder",)),
-            "Plan bringing the library in line with a music folder (tunedex scan).",
+            params(
+                {
+                    "folder": described(
+                        STRING,
+                        "The music folder; every library folder when left out.",
+                        minLength=1,
+                    )
+                }
+            ),
+            "Plan bringing the library in line with a music folder, or with every library"
+            " folder (tunedex scan).",
         ),
         "plan.import": (
             params(
@@ -991,6 +1072,21 @@ def _plan_methods() -> dict[str, Method]:
                 }
             ),
             "Plan renaming files from their tags (tunedex rename); with no filter, of every track.",
+        ),
+        "plan.folders": (
+            params(
+                {
+                    "add": described(
+                        array({**STRING, "minLength": 1}),
+                        "Folders to add; one holding library folders replaces them.",
+                    ),
+                    "remove": described(
+                        array({**STRING, "minLength": 1}),
+                        "Library folders to remove. Their tracks stay.",
+                    ),
+                }
+            ),
+            "Plan adding and removing library folders. Give at least one folder.",
         ),
         "plan.playlists": (
             params(

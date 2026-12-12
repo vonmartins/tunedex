@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/library.folders.params.json",
+  "title": "The library folders, in the order they were added.",
+  "type": "object",
+  "properties": {},
+  "required": [],
+  "additionalProperties": false
+}

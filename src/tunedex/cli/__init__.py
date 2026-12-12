@@ -10,8 +10,8 @@ from typing import Annotated
 
 import typer
 
-from tunedex.cli import _console, export, imports, snapshot
-from tunedex.cli.browse import list_tracks, playlists, show
+from tunedex.cli import _console, export, folders, imports, snapshot
+from tunedex.cli.browse import list_tracks, playlists, show, values
 from tunedex.cli.dupes import dupes
 from tunedex.cli.edit import edit
 from tunedex.cli.enrich import enrich
@@ -47,6 +47,7 @@ app = typer.Typer(
 )
 app.command(rich_help_panel=LIBRARY)(status)
 app.command("list", rich_help_panel=LIBRARY)(list_tracks)
+app.command(rich_help_panel=LIBRARY)(values)
 app.command(rich_help_panel=LIBRARY)(show)
 app.command(rich_help_panel=LIBRARY)(playlists)
 app.command(rich_help_panel=LIBRARY)(scan)
@@ -61,6 +62,7 @@ app.command(rich_help_panel=TAGS)(rename)
 app.add_typer(imports.app, name="import", rich_help_panel=APPS)
 app.add_typer(export.app, name="export", rich_help_panel=APPS)
 app.add_typer(snapshot.app, name="snapshot", rich_help_panel=SAFETY)
+app.add_typer(folders.app, name="folders", rich_help_panel=LIBRARY)
 app.command(rich_help_panel=CLIENTS)(rpc)
 
 

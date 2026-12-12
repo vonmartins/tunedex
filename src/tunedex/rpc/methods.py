@@ -257,6 +257,17 @@ def library_track(reader: Reader, params: Params) -> JSONValue:
     return documents.track_document(query.track_view(store, str(track.id)))
 
 
+def library_values(reader: Reader, params: Params) -> JSONValue:
+    found = query.field_values(
+        reader.store(), params["field"], _selection(params), limit=params.get("limit")
+    )
+    return documents.values_document(found)
+
+
+def library_folders(reader: Reader, params: Params) -> JSONValue:
+    return documents.folders_document(query.library_folders(reader.store()))
+
+
 def library_dupes(reader: Reader, params: Params) -> JSONValue:
     groups = find_duplicates(reader.store(), _optional_folder(params, "under"))
     return documents.dupes_document(groups)
@@ -339,9 +350,16 @@ class Work:
 
 
 def plan_scan(work: Work, params: Params) -> JSONValue:
-    folder = _folder(params["folder"])
+    folder = _optional_folder(params, "folder")
     with work.engine() as engine:
         return work.keep(engine.plan_scan(folder))
+
+
+def plan_folders(work: Work, params: Params) -> JSONValue:
+    add = [_folder(text) for text in params.get("add", [])]
+    remove = [_file(text) for text in params.get("remove", [])]
+    with work.engine() as engine:
+        return work.keep(engine.plan_folders(add=add, remove=remove))
 
 
 def plan_import(work: Work, params: Params) -> JSONValue:
@@ -506,7 +524,7 @@ _OPERATION_FIELDS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     # op: (required fields, optional fields)
     "create": (("kind", "name"), ("parent", "position", "match", "rules")),
     "add": (("playlist", "tracks"), ("position", "unique")),
-    "remove": (("playlist", "positions"), ()),
+    "remove": (("playlist",), ("positions", "tracks")),
     "reorder": (("playlist", "positions", "to"), ()),
     "rename": (("node", "name"), ()),
     "move": (("node",), ("parent", "position")),
@@ -535,20 +553,23 @@ def _playlist_operation(store: Store, index: int, item: Params) -> PlaylistOpera
                 rules=_rule_specs(index, item.get("rules", [])),
             )
         case "add":
-            tracks: list[TrackId] = []
-            for ref in item["tracks"]:
-                try:
-                    tracks.append(_track(store, ref).id)
-                except NotFoundError as error:
-                    raise NotFoundError(f"operation {index}: {error}") from None
             return Add(
                 playlist=item["playlist"],
-                tracks=tuple(tracks),
+                tracks=_operation_tracks(store, index, item["tracks"]),
                 position=item.get("position"),
                 unique=item.get("unique", False),
             )
         case "remove":
-            return Remove(playlist=item["playlist"], positions=tuple(item["positions"]))
+            if ("positions" in item) == ("tracks" in item):
+                raise failure(
+                    "invalid_argument",
+                    f"operation {index}: remove needs either positions or tracks",
+                )
+            return Remove(
+                playlist=item["playlist"],
+                positions=tuple(item.get("positions", ())),
+                tracks=_operation_tracks(store, index, item.get("tracks", [])),
+            )
         case "reorder":
             return Reorder(
                 playlist=item["playlist"], positions=tuple(item["positions"]), to=item["to"]
@@ -565,6 +586,16 @@ def _playlist_operation(store: Store, index: int, item: Params) -> PlaylistOpera
                 rules=_rule_specs(index, item["rules"]),
                 match=item.get("match"),
             )
+
+
+def _operation_tracks(store: Store, index: int, refs: list[str]) -> tuple[TrackId, ...]:
+    tracks: list[TrackId] = []
+    for ref in refs:
+        try:
+            tracks.append(_track(store, ref).id)
+        except NotFoundError as error:
+            raise NotFoundError(f"operation {index}: {error}") from None
+    return tuple(tracks)
 
 
 def _rule_specs(index: int, items: list[Any]) -> tuple[RuleSpec, ...]:
@@ -668,6 +699,8 @@ READS: dict[str, Callable[[Reader, Params], JSONValue]] = {
     "library.snapshots": library_snapshots,
     "library.dupes": library_dupes,
     "library.locations": library_locations,
+    "library.folders": library_folders,
+    "library.values": library_values,
 }
 WORK: dict[str, Callable[[Work, Params], JSONValue]] = {
     "plan.scan": plan_scan,
@@ -682,6 +715,7 @@ WORK: dict[str, Callable[[Work, Params], JSONValue]] = {
     "plan.rename": plan_rename,
     "plan.edit": plan_edit,
     "plan.playlists": plan_playlists,
+    "plan.folders": plan_folders,
     "plan.restore": plan_restore,
     "plan.apply": plan_apply,
     "track.waveform": track_waveform,

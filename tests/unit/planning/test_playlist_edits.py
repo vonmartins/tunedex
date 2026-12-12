@@ -3,7 +3,7 @@
 import pytest
 
 from tunedex.model.ids import TrackId, new_track_id
-from tunedex.model.playlist import Folder, MatchMode, Node, Playlist, Rule, Smartlist
+from tunedex.model.playlist import Crate, Folder, MatchMode, Node, Playlist, Rule, Smartlist
 from tunedex.planning.errors import InvalidArgumentError, UnknownPlaylistError
 from tunedex.planning.model import NodeChange
 from tunedex.planning.playlists import (
@@ -240,3 +240,61 @@ def test_no_operations_refused() -> None:
 
 def test_no_change_is_empty() -> None:
     assert edit(Rename(node="Sets", name="Sets"))[1] == ()
+
+
+# Crates
+
+
+def crate_edit(*operations: PlaylistOperation) -> tuple[tuple[Node, ...], tuple[NodeChange, ...]]:
+    result = edit_playlists((*tree(), Crate(name="Techno", tracks=(A, B))), operations, PATHS)
+    return result.nodes, result.changes
+
+
+def held(node: Node) -> tuple[TrackId, ...]:
+    assert isinstance(node, Crate)
+    return node.tracks
+
+
+def test_crate_created() -> None:
+    nodes, changes = edit(Create(kind="crate", name="House"))
+
+    assert held(at(nodes, "House")) == ()
+    assert changes == (NodeChange(change="added", path=("House",), kind="crate"),)
+
+
+def test_held_track_skipped_in_a_crate() -> None:
+    nodes, changes = crate_edit(Add(playlist="Techno", tracks=(A, C, C)))
+
+    assert held(at(nodes, "Techno")) == (A, B, C)
+    assert changes == (
+        NodeChange(
+            change="updated", path=("Techno",), kind="crate", entries_added=("/music/c.mp3",)
+        ),
+    )
+
+
+def test_position_on_a_crate_refused() -> None:
+    with pytest.raises(InvalidArgumentError, match=r"operation 0: .*no position"):
+        crate_edit(Add(playlist="Techno", tracks=(C,), position=0))
+
+
+def test_track_removed_from_a_crate() -> None:
+    nodes, changes = crate_edit(Remove(playlist="Techno", tracks=(A,)))
+
+    assert held(at(nodes, "Techno")) == (B,)
+    assert changes[0].entries_removed == ("/music/a.mp3",)
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        Remove(playlist="Techno", tracks=(C,)),
+        Remove(playlist="Techno", positions=(0,)),
+        Remove(playlist="Mix", tracks=(A,)),
+        Reorder(playlist="Techno", positions=(0,), to=1),
+    ],
+    ids=["not held", "positions on a crate", "tracks on a playlist", "reorder"],
+)
+def test_crate_operations_refused(operation: PlaylistOperation) -> None:
+    with pytest.raises(InvalidArgumentError):
+        crate_edit(operation)

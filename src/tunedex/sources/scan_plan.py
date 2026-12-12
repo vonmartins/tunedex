@@ -40,7 +40,13 @@ class Conflict:
 
 @dataclass(frozen=True, slots=True)
 class ScanPlan:
-    root: Path
+    roots: tuple[Path, ...]
+    """The folders scanned, including those skipped because they were not found."""
     operations: tuple[ScanOperation, ...]
     conflicts: tuple[Conflict, ...] = ()
     warnings: tuple[str, ...] = ()
+
+    @property
+    def root(self) -> Path:
+        """The first folder scanned."""
+        return self.roots[0]

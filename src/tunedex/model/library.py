@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from tunedex.model._validate import set_field
 from tunedex.model.errors import ValidationError
 from tunedex.model.ids import NodeId, TrackId
-from tunedex.model.playlist import Folder, Node, Playlist, Smartlist
+from tunedex.model.playlist import Crate, Folder, Node, Playlist, Smartlist
 from tunedex.model.track import Track
 
 
@@ -41,7 +41,7 @@ class Library:
         set_field(self, "tracks", tracks)
 
         playlists = tuple(self.playlists)
-        if any(not isinstance(n, Folder | Playlist | Smartlist) for n in playlists):  # pyright: ignore[reportUnnecessaryIsInstance]
+        if any(not isinstance(n, Folder | Playlist | Crate | Smartlist) for n in playlists):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise ValidationError("Library", "playlists", "must contain playlist nodes")
         set_field(self, "playlists", playlists)
 
@@ -50,13 +50,14 @@ class Library:
             if node.id in node_ids:
                 raise ValidationError("Library", "playlists", f"node id {node.id} is used twice")
             node_ids.add(node.id)
-            if isinstance(node, Playlist):
-                unknown = [e for e in node.entries if e not in tracks]
+            if isinstance(node, Playlist | Crate):
+                held = node.entries if isinstance(node, Playlist) else node.tracks
+                unknown = [e for e in held if e not in tracks]
                 if unknown:
                     raise ValidationError(
                         "Library",
                         "playlists",
-                        f"playlist {node.name!r} references unknown track {unknown[0]}",
+                        f"{_KINDS[type(node)]} {node.name!r} references unknown track {unknown[0]}",
                     )
 
     def walk(self) -> Iterator[tuple[NodeId | None, int, Node]]:
@@ -69,3 +70,6 @@ class Library:
             yield parent, index, node
             if isinstance(node, Folder):
                 stack.extend((node.id, i, c) for i, c in reversed(list(enumerate(node.children))))
+
+
+_KINDS: dict[type, str] = {Playlist: "playlist", Crate: "crate"}

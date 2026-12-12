@@ -20,7 +20,7 @@ from tunedex.adapters.pathmap import PathMapping
 from tunedex.model.encoding import to_json
 from tunedex.model.ids import NodeId, TrackId, new_node_id
 from tunedex.model.library import Library
-from tunedex.model.playlist import Folder, Node, Playlist
+from tunedex.model.playlist import Crate, Folder, Node, Playlist, held
 from tunedex.model.track import FILE_TIMELINE, Track
 from tunedex.model.unmapped import JSONValue
 from tunedex.planning.diff import added_fields, diff_tracks
@@ -280,12 +280,7 @@ def _find_local(
     skipped = {t.id for t in (*found.not_found, *found.ambiguous)}
     joined: dict[TrackId, TrackId] = {}
     joined_tracks: list[Track] = []
-    entries = Counter(
-        entry
-        for _parent, _index, node in read.walk()
-        if isinstance(node, Playlist)
-        for entry in node.entries
-    )
+    entries = Counter(entry for _parent, _index, node in read.walk() for entry in held(node))
     for path, claimants in found.contested.values():
         kept, *others = sorted(claimants, key=lambda t: (-len(t.cues), -entries[t.id], t.path))
         local[kept.id] = dataclasses.replace(kept, path_origin=os.fspath(path))
@@ -396,6 +391,10 @@ def _copy_new_nodes(
         if isinstance(node, Playlist):
             entries = tuple(ids[e] for e in node.entries if e in ids)  # skipped tracks drop out
             return dataclasses.replace(node, id=node_id, entries=entries)
+        if isinstance(node, Crate):
+            # Two source tracks joined into one would repeat it.
+            tracks = tuple(dict.fromkeys(ids[t] for t in node.tracks if t in ids))
+            return dataclasses.replace(node, id=node_id, tracks=tracks)
         return dataclasses.replace(node, id=node_id)
 
     new_folder: Folder | None = None
@@ -440,11 +439,7 @@ def _copy_new_nodes(
 def _added(node: Node, parent: NodePath, tracks: Mapping[TrackId, Track]) -> list[NodeChange]:
     """A copied node and everything in it, as added node changes."""
     path = (*parent, node.name)
-    entries = (
-        tuple(tracks[e].path for e in node.entries if e in tracks)
-        if isinstance(node, Playlist)
-        else ()
-    )
+    entries = tuple(tracks[e].path for e in held(node) if e in tracks)
     changes = [NodeChange(change="added", path=path, kind=kind_of(node), entries_added=entries)]
     if isinstance(node, Folder):
         for child in node.children:

@@ -7,7 +7,7 @@ from tunedex.adapters.m3u import M3UAdapter
 from tunedex.adapters.pathmap import PathMapping, PathRule
 from tunedex.model.library import Library
 from tunedex.model.paths import normalize_path
-from tunedex.model.playlist import Folder, Playlist, Smartlist
+from tunedex.model.playlist import Crate, Folder, Playlist, Smartlist
 from tunedex.model.track import Track
 
 FIXTURES = Path(__file__).parents[3] / "fixtures" / "m3u"
@@ -197,3 +197,17 @@ def test_smartlist_not_written(tmp_path: Path) -> None:
     assert [c.path.name for c in plan.changes] == ["P.m3u8"]
     (smart,) = [loss for loss in plan.losses if loss.kind == "smartlists"]
     assert smart.examples == ("Smart",)
+
+
+def test_crate_written_as_a_playlist(tmp_path: Path) -> None:
+    other = Track(path_origin="/music/b.mp3", title="B", duration_us=60_000_000)
+    library = Library.build([GLUE, other], [Crate(name="Techno", tracks=(GLUE.id, other.id))])
+
+    plan = M3UAdapter().plan_write(library, tmp_path)
+
+    (change,) = plan.changes
+    assert change.path == tmp_path / "Techno.m3u8"
+    assert change.content.decode().splitlines()[2::2] == ["/music/a.mp3", "/music/b.mp3"]
+    assert plan.warnings == (
+        f"{tmp_path / 'Techno.m3u8'}: the crate 'Techno' is written as a playlist",
+    )

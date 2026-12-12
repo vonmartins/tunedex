@@ -35,6 +35,7 @@ from tunedex.planning.errors import (
 )
 from tunedex.planning.exporting import export_bases, merge_export, target_paths
 from tunedex.planning.fixing import plan_fix
+from tunedex.planning.folders import plan_folder_changes
 from tunedex.planning.importing import adopt_folder, plan_import
 from tunedex.planning.model import (
     LIBRARY_TARGET,
@@ -64,7 +65,7 @@ from tunedex.rules.ruleset import RuleSet
 from tunedex.snapshots import SnapshotStore
 from tunedex.snapshots.manifest import Rename
 from tunedex.snapshots.moves import move_file, name_free
-from tunedex.sources.folder_scan import quick_hash, scan_folder
+from tunedex.sources.folder_scan import quick_hash, scan_folder, scan_folders
 from tunedex.store import FileState, Store, StoreError
 from tunedex.store.operations import RefreshState, RelocateTrack, ReplacePlaylists
 from tunedex.tagwrite.writer import write_tags
@@ -109,10 +110,19 @@ class Engine:
 
     # Planning
 
-    def plan_scan(self, root: str | os.PathLike[str]) -> Plan:
-        """Plan bringing the library in line with the music folder ``root``."""
+    def plan_scan(self, root: str | os.PathLike[str] | None = None) -> Plan:
+        """Plan bringing the library in line with the music folder ``root``, or with
+        every library folder when ``root`` is ``None``."""
         revision = self.store.revision()
-        scan = scan_folder(self.store, root, clock=self._clock, progress=self._progress)
+        if root is None:
+            folders = self.store.library_folders()
+            if not folders:
+                raise InvalidArgumentError(
+                    "the library has no library folders: add one, or name a folder to scan"
+                )
+            scan = scan_folders(self.store, folders, clock=self._clock, progress=self._progress)
+        else:
+            scan = scan_folder(self.store, root, clock=self._clock, progress=self._progress)
         tracks, refreshed = diff_scan(self.store, scan)
         conflicts: list[FieldConflict] = []
         for conflict in scan.conflicts:
@@ -129,7 +139,7 @@ class Engine:
             )
         return Plan(
             target=LIBRARY_TARGET,
-            title=f"scan {scan.root}",
+            title=f"scan {scan.root}" if root is not None else "scan library folders",
             action=LibraryAction(operations=scan.operations, base_revision=revision),
             tracks=tracks,
             refreshed=refreshed,
@@ -278,6 +288,21 @@ class Engine:
                 base_revision=revision,
             ),
             nodes=edit.changes,
+        )
+
+    def plan_folders(
+        self,
+        add: Sequence[str | os.PathLike[str]] = (),
+        remove: Sequence[str | os.PathLike[str]] = (),
+    ) -> Plan:
+        """Plan removing ``remove`` from the library folders, then adding ``add``."""
+        revision = self.store.revision()
+        operations, changes = plan_folder_changes(self.store.library_folders(), add, remove)
+        return Plan(
+            target=LIBRARY_TARGET,
+            title="library folders",
+            action=LibraryAction(operations=operations, base_revision=revision),
+            folders=changes,
         )
 
     def find_duplicates(self, under: str | os.PathLike[str] | None = None) -> tuple[Group, ...]:

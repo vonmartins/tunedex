@@ -1,6 +1,9 @@
 """Browsing the library without changing it."""
 
 from tunedex.query.browse import (
+    FieldValue,
+    FieldValues,
+    LibraryFolder,
     NodeView,
     RuleView,
     Selection,
@@ -9,8 +12,10 @@ from tunedex.query.browse import (
     TrackPage,
     TrackView,
     TreeNode,
+    field_values,
     find_track,
     in_playlists,
+    library_folders,
     playlist_tree,
     playlist_view,
     present,
@@ -24,6 +29,9 @@ from tunedex.query.browse import (
 from tunedex.query.where import parse_where
 
 __all__ = [
+    "FieldValue",
+    "FieldValues",
+    "LibraryFolder",
     "NodeView",
     "RuleView",
     "Selection",
@@ -32,8 +40,10 @@ __all__ = [
     "TrackPage",
     "TrackView",
     "TreeNode",
+    "field_values",
     "find_track",
     "in_playlists",
+    "library_folders",
     "parse_where",
     "playlist_tree",
     "playlist_view",

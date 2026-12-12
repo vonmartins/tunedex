@@ -99,3 +99,55 @@ def test_failing_before_first_migrates_nothing() -> None:
 def test_gaps_rejected() -> None:
     with pytest.raises(ValueError):
         apply_migrations(sqlite3.connect(":memory:"), [V1, Migration(3, "c", "SELECT 1;")])
+
+
+PARENTS = Migration(
+    1,
+    "parents",
+    "CREATE TABLE parents (id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('a')));\n"
+    "CREATE TABLE children (id INTEGER PRIMARY KEY,"
+    " parent INTEGER NOT NULL REFERENCES parents (id) ON DELETE CASCADE);",
+)
+
+
+def _rebuild(tail: str = "") -> Migration:
+    return Migration(
+        2,
+        "rebuild",
+        "-- foreign_keys: off\n"
+        "CREATE TABLE parents_new (id INTEGER PRIMARY KEY,"
+        " kind TEXT NOT NULL CHECK (kind IN ('a', 'b')));\n"
+        "INSERT INTO parents_new SELECT id, kind FROM parents;\n"
+        "DROP TABLE parents;\n"
+        f"ALTER TABLE parents_new RENAME TO parents;\n{tail}",
+    )
+
+
+def parents_database() -> sqlite3.Connection:
+    connection = sqlite3.connect(":memory:", isolation_level=None)
+    connection.execute("PRAGMA foreign_keys = ON")
+    apply_migrations(connection, [PARENTS])
+    connection.execute("INSERT INTO parents (id, kind) VALUES (1, 'a')")
+    connection.execute("INSERT INTO children (id, parent) VALUES (10, 1)")
+    return connection
+
+
+def test_rebuild_without_foreign_keys_keeps_referencing_rows() -> None:
+    connection = parents_database()
+
+    assert apply_migrations(connection, [PARENTS, _rebuild()]) == [2]
+
+    assert connection.execute("SELECT id, parent FROM children").fetchall() == [(10, 1)]
+    connection.execute("INSERT INTO parents (id, kind) VALUES (2, 'b')")
+    assert connection.execute("PRAGMA foreign_keys").fetchone() == (1,)
+
+
+def test_rebuild_leaving_a_dangling_row_is_rolled_back() -> None:
+    connection = parents_database()
+
+    with pytest.raises(MigrationError):
+        apply_migrations(connection, [PARENTS, _rebuild("DELETE FROM parents;")])
+
+    assert schema_version(connection) == 1
+    assert connection.execute("SELECT id FROM parents").fetchall() == [(1,)]
+    assert connection.execute("PRAGMA foreign_keys").fetchone() == (1,)

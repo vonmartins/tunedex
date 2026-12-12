@@ -9,7 +9,16 @@ from typing import TypeAlias
 
 from tunedex.model.errors import ValidationError
 from tunedex.model.ids import NodeId, TrackId
-from tunedex.model.playlist import Folder, MatchMode, Node, Playlist, Rule, Smartlist
+from tunedex.model.playlist import (
+    Crate,
+    Folder,
+    MatchMode,
+    Node,
+    Playlist,
+    Rule,
+    Smartlist,
+    held,
+)
 from tunedex.model.unmapped import JSONValue
 from tunedex.planning.errors import InvalidArgumentError, UnknownPlaylistError
 from tunedex.planning.model import NodeChange, NodeKind
@@ -42,8 +51,11 @@ class Add:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Remove:
+    """Entries of a playlist by position, or tracks of a crate."""
+
     playlist: str
-    positions: tuple[int, ...]
+    positions: tuple[int, ...] = ()
+    tracks: tuple[TrackId, ...] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -149,6 +161,8 @@ class _Tree:
                 mirror.children = [self._thaw(child, mirror) for child in node.children]
             case Playlist():
                 mirror.entries = list(node.entries)
+            case Crate():
+                mirror.entries = list(node.tracks)
             case Smartlist():
                 mirror.match, mirror.rules = node.match, node.rules
         return mirror
@@ -193,10 +207,12 @@ class _Tree:
             raise InvalidArgumentError(f"{_show(node)} is not a folder")
         return node
 
-    def playlist(self, ref: str) -> _Node:
+    def playlist(self, ref: str, *, crate: bool = False) -> _Node:
+        """The playlist ``ref`` names, or with ``crate`` also the crate."""
         node = self.find(ref)
-        if node.kind != "playlist":
-            raise InvalidArgumentError(f"{_show(node)} is a {node.kind}, not a playlist")
+        if node.kind != "playlist" and not (crate and node.kind == "crate"):
+            wanted = "a playlist or a crate" if crate else "a playlist"
+            raise InvalidArgumentError(f"{_show(node)} is a {node.kind}, not {wanted}")
         return node
 
     # Operations
@@ -207,10 +223,8 @@ class _Tree:
                 self.create(operation)
             case Add():
                 self.add(operation)
-            case Remove(playlist=playlist, positions=positions):
-                node = self.playlist(playlist)
-                gone = set(_positions(positions, len(node.entries)))
-                node.entries = [e for i, e in enumerate(node.entries) if i not in gone]
+            case Remove():
+                self.remove(operation)
             case Reorder(playlist=playlist, positions=positions, to=to):
                 node = self.playlist(playlist)
                 chosen = _positions(positions, len(node.entries))
@@ -247,12 +261,14 @@ class _Tree:
         _insert(self.siblings(parent), node, operation.position)
 
     def add(self, operation: Add) -> None:
-        node = self.playlist(operation.playlist)
+        node = self.playlist(operation.playlist, crate=True)
         for track in operation.tracks:
             if track not in self.tracks:
                 raise NotFoundError(f"no track has the id {track}")
         tracks = list(operation.tracks)
-        if operation.unique:
+        if node.kind == "crate" and operation.position is not None:
+            raise InvalidArgumentError(f"{_show(node)} is a crate: its tracks have no position")
+        if operation.unique or node.kind == "crate":
             seen = set(node.entries)
             unique: list[TrackId] = []
             for track in tracks:
@@ -264,6 +280,25 @@ class _Tree:
         if not 0 <= at <= len(node.entries):
             raise InvalidArgumentError(f"position {at} is out of range")
         node.entries[at:at] = tracks
+
+    def remove(self, operation: Remove) -> None:
+        node = self.playlist(operation.playlist, crate=True)
+        if node.kind == "playlist":
+            if operation.tracks:
+                raise InvalidArgumentError(
+                    f"{_show(node)} is a playlist: remove its entries by position"
+                )
+            gone = set(_positions(operation.positions, len(node.entries)))
+            node.entries = [e for i, e in enumerate(node.entries) if i not in gone]
+            return
+        if operation.positions:
+            raise InvalidArgumentError(f"{_show(node)} is a crate: remove its tracks by id")
+        held = set(node.entries)
+        for track in operation.tracks:
+            if track not in held:
+                raise InvalidArgumentError(f"{_show(node)} does not hold the track {track}")
+        gone_tracks = set(operation.tracks)
+        node.entries = [t for t in node.entries if t not in gone_tracks]
 
     def move(self, node: _Node, parent: _Node | None, position: int | None) -> None:
         ancestor = parent
@@ -318,9 +353,15 @@ def _rules(specs: Sequence[RuleSpec]) -> tuple[Rule, ...]:
 
 
 def _kind(node: Node) -> NodeKind:
-    if isinstance(node, Folder):
-        return "folder"
-    return "playlist" if isinstance(node, Playlist) else "smartlist"
+    match node:
+        case Folder():
+            return "folder"
+        case Playlist():
+            return "playlist"
+        case Crate():
+            return "crate"
+        case Smartlist():
+            return "smartlist"
 
 
 def _show(node: _Node) -> str:
@@ -334,6 +375,9 @@ def _freeze(node: _Node) -> Node:
     if node.kind == "playlist":
         entries = tuple(node.entries)
         return Playlist(id=node.id, name=node.name, entries=entries, unmapped=node.unmapped)
+    if node.kind == "crate":
+        tracks = tuple(node.entries)
+        return Crate(id=node.id, name=node.name, tracks=tracks, unmapped=node.unmapped)
     return Smartlist(
         id=node.id, name=node.name, match=node.match, rules=node.rules, unmapped=node.unmapped
     )
@@ -369,7 +413,7 @@ def diff_by_id(
         was = old.get(node_id)
         kind = _kind(now.node)
         if was is None:
-            added = now.node.entries if isinstance(now.node, Playlist) else ()
+            added = held(now.node)
             changes.append(
                 NodeChange(
                     change="added",
@@ -403,6 +447,10 @@ def _updated(was: _Placed, now: _Placed, track_paths: Mapping[TrackId, str]) -> 
         kept_before = _kept(was.node.entries, after)
         kept_after = _kept(now.node.entries, before)
         reordered = kept_before != kept_after
+    elif isinstance(was.node, Crate) and isinstance(now.node, Crate):
+        before_set, after_set = set(was.node.tracks), set(now.node.tracks)
+        added = tuple(track_paths[t] for t in now.node.tracks if t not in before_set)
+        removed = tuple(track_paths[t] for t in was.node.tracks if t not in after_set)
     elif isinstance(was.node, Smartlist) and isinstance(now.node, Smartlist):
         other = (was.node.match, was.node.rules) != (now.node.match, now.node.rules)
     if not (renamed or added or removed or reordered or other):

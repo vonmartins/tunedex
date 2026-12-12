@@ -3,16 +3,18 @@
 import dataclasses
 import os
 import uuid
+from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeAlias
 
+from tunedex.model.encoding import to_json
 from tunedex.model.errors import ValidationError
 from tunedex.model.ids import TrackId
 from tunedex.model.library import Library
 from tunedex.model.paths import normalize_path
-from tunedex.model.playlist import Folder, Playlist, Smartlist
+from tunedex.model.playlist import Crate, Folder, Node, Playlist, Smartlist, held
 from tunedex.model.track import Track
 from tunedex.model.unmapped import JSONValue
 from tunedex.planning.deduplicating import find_duplicates
@@ -22,7 +24,7 @@ from tunedex.planning.selection import resolve_paths
 from tunedex.planning.tree import kind_of, show_path, walk
 from tunedex.query.search import matcher as search_matcher
 from tunedex.query.where import rule_where
-from tunedex.rules.conditions import Condition, field_kind, from_rule, holds
+from tunedex.rules.conditions import Condition, field_kind, from_rule, holds, track_value
 from tunedex.rules.errors import RuleError
 from tunedex.snapshots import Snapshot, SnapshotStore
 from tunedex.store import NotFoundError, Store
@@ -329,6 +331,8 @@ def _playlist(library: Library, playlists: Sequence[str]) -> Playlist:
         node = next(p.node for p in walk(library) if p.node.id == node_id)
         if isinstance(node, Playlist):
             return node
+        if isinstance(node, Crate):
+            raise RuleError("a crate has no positions: sort its tracks by another field")
     raise RuleError("the sort field position needs exactly one playlist, not a smartlist or folder")
 
 
@@ -365,13 +369,11 @@ def in_playlists(library: Library, paths: Iterable[str]) -> set[TrackId]:
     return found
 
 
-def _entries(library: Library, node: Playlist | Smartlist | Folder) -> Iterable[TrackId]:
-    if isinstance(node, Playlist):
-        return node.entries
+def _entries(library: Library, node: Node) -> Iterable[TrackId]:
     if isinstance(node, Smartlist):
         conditions = [from_rule(rule) for rule in node.rules]
         return [t.id for t in library.tracks.values() if holds(conditions, node.match, t)]
-    return ()
+    return held(node)
 
 
 # One track
@@ -427,6 +429,7 @@ class Status:
     tracks: int
     missing: int
     playlists: int
+    crates: int
     smartlists: int
     folders: int
     sources: tuple[SourceInfo, ...]
@@ -444,6 +447,7 @@ def status(store: Store, snapshots: SnapshotStore) -> Status:
         tracks=len(library.tracks),
         missing=sum(not present(t) for t in library.tracks.values()),
         playlists=kinds.count("playlist"),
+        crates=kinds.count("crate"),
         smartlists=kinds.count("smartlist"),
         folders=kinds.count("folder"),
         sources=tuple(store.sources()),
@@ -457,7 +461,7 @@ def status(store: Store, snapshots: SnapshotStore) -> Status:
 
 @dataclass(frozen=True, slots=True)
 class TreeNode:
-    """A folder, playlist or smartlist in the playlist tree."""
+    """A folder, playlist, crate or smartlist in the playlist tree."""
 
     id: str
     """Stays the same while the node exists, through renames and moves."""
@@ -465,14 +469,14 @@ class TreeNode:
     kind: NodeKind
     depth: int
     tracks: int | None
-    """Tracks in a playlist or selected by a smartlist; ``None`` for folders."""
+    """Tracks in a playlist or crate, or selected by a smartlist; ``None`` for folders."""
     path: str
     entries: int | None = None
     """A playlist's entries, a repeated track counted each time; ``None`` for others."""
 
 
 def playlist_tree(store: Store) -> list[TreeNode]:
-    """Every folder, playlist and smartlist, depth first in tree order."""
+    """Every folder, playlist, crate and smartlist, depth first in tree order."""
     library = store.load_library()
     return [
         TreeNode(
@@ -502,7 +506,7 @@ class RuleView:
 
 @dataclass(frozen=True, slots=True)
 class NodeView:
-    """One folder, playlist or smartlist; ``match`` and ``rules`` only for smartlists."""
+    """One node of the tree; ``match`` and ``rules`` only for smartlists."""
 
     id: str
     name: str
@@ -538,3 +542,98 @@ def playlist_view(store: Store, ref: str) -> NodeView:
         return view
     rules = tuple(RuleView(r.field, r.operator, r.values, rule_where(r)) for r in node.rules)
     return dataclasses.replace(view, match=node.match.value, rules=rules)
+
+
+# Library folders
+
+
+@dataclass(frozen=True, slots=True)
+class LibraryFolder:
+    """A music folder of the library, and whether it is a directory on this computer now."""
+
+    path: str
+    found: bool
+
+
+def library_folders(store: Store) -> list[LibraryFolder]:
+    """The library folders, in the order they were added."""
+    return [LibraryFolder(path, Path(path).is_dir()) for path in store.library_folders()]
+
+
+# Field values
+
+
+@dataclass(frozen=True, slots=True)
+class FieldValue:
+    """One value of a field, as ``FIELD=VALUE`` in ``where`` takes it, and how many
+    selected tracks hold it."""
+
+    value: JSONValue
+    count: int
+
+
+@dataclass(frozen=True, slots=True)
+class FieldValues:
+    field: str
+    values: tuple[FieldValue, ...]
+    total: int
+    """The number of distinct values before the limit."""
+    empty: int
+    """The number of selected tracks without a value."""
+
+
+def field_values(
+    store: Store, field: str, selection: Selection | None = None, *, limit: int | None = None
+) -> FieldValues:
+    """The distinct values of ``field`` among the selected tracks, most held first.
+
+    Values are grouped as ``where`` compares them, so ``field=value`` selects exactly
+    ``count`` tracks: text and tags ignore case, and each tag counts on its own.
+    """
+    try:
+        kind = field_kind(field)
+    except RuleError as error:
+        raise InvalidArgumentError(str(error)) from None
+    if limit is not None and limit < 1:
+        raise InvalidArgumentError(f"the limit must be at least 1, not {limit}")
+    groups: dict[object, Counter[JSONValue]] = {}
+    empty = 0
+    for track in select_tracks(store, selection):
+        value = track_value(track, field)
+        if value is None or value == "" or value == ():
+            empty += 1
+            continue
+        for group, shown in _value_groups(kind, value):
+            groups.setdefault(group, Counter())[shown] += 1
+    found = [
+        FieldValue(_spelling(spellings), sum(spellings.values())) for spellings in groups.values()
+    ]
+    found.sort(key=lambda v: (-v.count, _value_order(v.value)))
+    return FieldValues(field, tuple(found[:limit]), len(found), empty)
+
+
+def _value_groups(kind: str, value: Any) -> Iterable[tuple[object, JSONValue]]:
+    """The groups a value counts in, each with the value as shown."""
+    match kind:
+        case "text":
+            yield str(value).casefold(), str(value)
+        case "list":
+            tags: dict[str, str] = {}
+            for tag in value:
+                tags.setdefault(str(tag).casefold(), str(tag))
+            yield from tags.items()
+        case "key":
+            yield value, value.open_key()
+        case _:
+            yield value, to_json(value)
+
+
+def _spelling(spellings: Counter[JSONValue]) -> JSONValue:
+    """The most used spelling of a group, the first in sorted order on a tie."""
+    return min(spellings, key=lambda s: (-spellings[s], str(s)))
+
+
+def _value_order(value: JSONValue) -> tuple[int, float, str]:
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return (0, value, "")
+    return (1, 0, str(value).casefold())
