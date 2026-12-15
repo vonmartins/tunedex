@@ -1,3 +1,4 @@
+import json
 import sqlite3
 
 import pytest
@@ -151,3 +152,44 @@ def test_rebuild_leaving_a_dangling_row_is_rolled_back() -> None:
     assert schema_version(connection) == 1
     assert connection.execute("SELECT id FROM parents").fetchall() == [(1,)]
     assert connection.execute("PRAGMA foreign_keys").fetchone() == (1,)
+
+
+def test_first_library_folder_becomes_main() -> None:
+    migrations = bundled_migrations()
+    connection = sqlite3.connect(":memory:")
+    apply_migrations(connection, [m for m in migrations if m.version <= 12])
+    connection.executemany(
+        "INSERT INTO library_folders (path, position) VALUES (?, ?)",
+        [("/samples", 3), ("/music", 1)],
+    )
+
+    apply_migrations(connection, migrations)
+
+    rows = connection.execute("SELECT path, main FROM library_folders ORDER BY path").fetchall()
+    assert rows == [("/music", 1), ("/samples", 0)]
+
+
+def test_dates_added_become_midnight_utc() -> None:
+    migrations = bundled_migrations()
+    connection = sqlite3.connect(":memory:")
+    apply_migrations(connection, [m for m in migrations if m.version <= 13])
+    track = "00000000-0000-4000-8000-000000000001"
+    connection.execute(
+        "INSERT INTO tracks (id, path, path_origin, date_added, last_played)"
+        " VALUES (?, '/a.mp3', '/a.mp3', '2026-11-12', '2026-11-13T01:02:03+00:00')",
+        (track,),
+    )
+    connection.execute("INSERT INTO sources (name, imported_at) VALUES ('mixxx-1', 'x')")
+    connection.execute(
+        "INSERT INTO source_values (source, track_id, field_values) VALUES ('mixxx-1', ?, ?)",
+        (track, '{"date_added": "2026-11-12", "title": "T"}'),
+    )
+
+    apply_migrations(connection, migrations)
+
+    assert connection.execute("SELECT date_added, last_played FROM tracks").fetchone() == (
+        "2026-11-12T00:00:00+00:00",
+        "2026-11-13T01:02:03+00:00",
+    )
+    (values,) = connection.execute("SELECT field_values FROM source_values").fetchone()
+    assert json.loads(values) == {"date_added": "2026-11-12T00:00:00+00:00", "title": "T"}

@@ -16,6 +16,7 @@ from tunedex.cli.dupes import dupes
 from tunedex.cli.edit import edit
 from tunedex.cli.enrich import enrich
 from tunedex.cli.fix import fix
+from tunedex.cli.organize import organize
 from tunedex.cli.relocate import relocate
 from tunedex.cli.rename import rename
 from tunedex.cli.rpc import rpc
@@ -59,6 +60,7 @@ app.command(rich_help_panel=TAGS)(enrich)
 app.command(rich_help_panel=TAGS)(dupes)
 app.command("write-tags", rich_help_panel=TAGS)(write_tags)
 app.command(rich_help_panel=TAGS)(rename)
+app.command(rich_help_panel=TAGS)(organize)
 app.add_typer(imports.app, name="import", rich_help_panel=APPS)
 app.add_typer(export.app, name="export", rich_help_panel=APPS)
 app.add_typer(snapshot.app, name="snapshot", rich_help_panel=SAFETY)

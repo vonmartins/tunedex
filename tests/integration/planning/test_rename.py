@@ -169,11 +169,11 @@ def test_a_failure_halfway_renames_back(
     calls: list[Path] = []
     real = engine_module.move_file
 
-    def failing(old: Path, new: Path) -> None:
+    def failing(old: Path, new: Path) -> tuple[Path, ...]:
         calls.append(old)
         if len(calls) == 3:
             raise OSError(f"{old}: permission denied")
-        real(old, new)
+        return real(old, new)
 
     monkeypatch.setattr(engine_module, "move_file", failing)
     with pytest.raises(ApplyFailedError, match=r"2\.mp3") as raised:

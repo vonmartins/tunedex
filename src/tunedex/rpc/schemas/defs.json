@@ -539,16 +539,6 @@
             }
           ]
         },
-        "date_added": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "date_modified": {
           "anyOf": [
             {
@@ -557,7 +547,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "A day, such as 2026-12-12."
         },
         "release_date": {
           "anyOf": [
@@ -567,7 +558,19 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "A day, such as 2026-12-12."
+        },
+        "date_added": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A moment in UTC, such as 2026-12-12T18:04:31+00:00."
         },
         "last_played": {
           "anyOf": [
@@ -577,7 +580,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "A moment in UTC, such as 2026-12-12T18:04:31+00:00."
         },
         "key": {
           "anyOf": [
@@ -1017,16 +1021,6 @@
             }
           ]
         },
-        "date_added": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "date_modified": {
           "anyOf": [
             {
@@ -1035,7 +1029,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "A day, such as 2026-12-12."
         },
         "release_date": {
           "anyOf": [
@@ -1045,7 +1040,19 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "A day, such as 2026-12-12."
+        },
+        "date_added": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A moment in UTC, such as 2026-12-12T18:04:31+00:00."
         },
         "last_played": {
           "anyOf": [
@@ -1055,7 +1062,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "A moment in UTC, such as 2026-12-12T18:04:31+00:00."
         },
         "key": {
           "anyOf": [
@@ -1509,7 +1517,8 @@
               "change": {
                 "enum": [
                   "added",
-                  "removed"
+                  "removed",
+                  "main"
                 ]
               },
               "path": {

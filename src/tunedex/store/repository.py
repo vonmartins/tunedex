@@ -30,7 +30,7 @@ from tunedex.model.playlist import (
     Smartlist,
     held,
 )
-from tunedex.model.track import DATE_FIELDS, INT_FIELDS, TEXT_FIELDS, Track
+from tunedex.model.track import DATE_FIELDS, DATETIME_FIELDS, INT_FIELDS, TEXT_FIELDS, Track
 from tunedex.model.unmapped import JSONValue
 from tunedex.store.database import open_database, open_read_only, transaction
 from tunedex.store.errors import ConflictError, NotFoundError
@@ -57,6 +57,7 @@ from tunedex.store.operations import (
     RelocateTrack,
     RemoveLibraryFolder,
     ReplacePlaylists,
+    SetMainLibraryFolder,
     UpdateImportedTrack,
     UpdateTrack,
 )
@@ -72,6 +73,7 @@ _TRACK_COLUMNS = (
     "path_origin",
     *_PLAIN_FIELDS,
     "key_code",
+    "date_added",
     *DATE_FIELDS,
     "last_played",
     "unmapped",
@@ -229,6 +231,11 @@ class Store:
         rows = self._db.execute("SELECT path FROM library_folders ORDER BY position")
         return [path for (path,) in rows]
 
+    def main_library_folder(self) -> str | None:
+        """The main library folder, where organizing moves the files; ``None`` without any."""
+        row = self._db.execute("SELECT path FROM library_folders WHERE main = 1").fetchone()
+        return None if row is None else row[0]
+
     def apply_operations(
         self, operations: Sequence[LibraryOperation], *, expected_revision: int | None = None
     ) -> None:
@@ -316,12 +323,33 @@ class Store:
                     )
                 except sqlite3.IntegrityError:
                     raise ConflictError(f"{path} is already a library folder") from None
+                self._keep_a_main_folder()
             case RemoveLibraryFolder(path):
                 cursor = self._db.execute(
                     "DELETE FROM library_folders WHERE path = ?", (normalize_path(path),)
                 )
                 if cursor.rowcount == 0:
                     raise NotFoundError(f"{path} is not a library folder")
+                self._keep_a_main_folder()
+            case SetMainLibraryFolder(path):
+                normalized = normalize_path(path)
+                listed = self._db.execute(
+                    "SELECT 1 FROM library_folders WHERE path = ?", (normalized,)
+                ).fetchone()
+                if listed is None:
+                    raise NotFoundError(f"{path} is not a library folder")
+                self._db.execute("UPDATE library_folders SET main = 0 WHERE main = 1")
+                self._db.execute(
+                    "UPDATE library_folders SET main = 1 WHERE path = ?", (normalized,)
+                )
+
+    def _keep_a_main_folder(self) -> None:
+        """Make the first library folder main when there are folders and none is."""
+        self._db.execute(
+            "UPDATE library_folders SET main = 1"
+            " WHERE NOT EXISTS (SELECT 1 FROM library_folders WHERE main = 1)"
+            " AND position = (SELECT min(position) FROM library_folders)"
+        )
 
     def _merge(self, keeper: Track, merged: Sequence[TrackId]) -> None:
         if keeper.id in merged:
@@ -1146,6 +1174,7 @@ def _track_row(track: Track) -> Row:
         track.path_origin,
         *(getattr(track, name) for name in _PLAIN_FIELDS),
         None if track.key is None else track.key.code,
+        _iso(track.date_added),
         *(_iso(getattr(track, name)) for name in DATE_FIELDS),
         _iso(track.last_played),
         _dump_unmapped(track.unmapped),
@@ -1167,16 +1196,17 @@ def _track_from_row(
     values = dict(zip(_TRACK_COLUMNS, row, strict=True))
     track_id: str = values["id"]
     key_code: int | None = values["key_code"]
-    last_played: str | None = values["last_played"]
     grid = markers.get(track_id)
     fields: dict[str, Any] = {name: values[name] for name in _PLAIN_FIELDS}
     for name in DATE_FIELDS:
         fields[name] = None if values[name] is None else datetime.date.fromisoformat(values[name])
+    for name in DATETIME_FIELDS:
+        text = values[name]
+        fields[name] = None if text is None else datetime.datetime.fromisoformat(text)
     return Track(
         id=TrackId(uuid.UUID(track_id)),
         path_origin=values["path_origin"],
         key=None if key_code is None else Key.from_code(key_code),
-        last_played=None if last_played is None else datetime.datetime.fromisoformat(last_played),
         tags=tuple(tags.get(track_id, ())),
         cues=tuple(cues.get(track_id, ())),
         beatgrid=None if grid is None else BeatGrid(markers=tuple(grid)),

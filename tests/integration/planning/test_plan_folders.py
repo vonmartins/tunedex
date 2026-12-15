@@ -6,7 +6,7 @@ import pytest
 
 from tunedex.model.paths import normalize_path
 from tunedex.model.track import Track
-from tunedex.planning import Engine, InvalidArgumentError, assume_yes, to_json
+from tunedex.planning import Engine, InvalidArgumentError, assume_yes, render_text, to_json
 from tunedex.planning.model import LIBRARY_TARGET, FolderChange
 from tunedex.snapshots import SnapshotStore
 from tunedex.store import Store
@@ -62,8 +62,10 @@ def test_parent_folder_replaces_its_children(engine: Engine, store: Store, tmp_p
         FolderChange("removed", n(house)),
         FolderChange("removed", n(techno)),
         FolderChange("added", n(tmp_path / "music")),
+        FolderChange("main", n(tmp_path / "music")),
     )
     assert store.library_folders() == [n(tmp_path / "music")]
+    assert store.main_library_folder() == n(tmp_path / "music")
 
 
 def test_removed_folder_keeps_its_tracks(engine: Engine, store: Store, tmp_path: Path) -> None:
@@ -90,3 +92,59 @@ def test_refused(
 ) -> None:
     with pytest.raises(InvalidArgumentError, match=message):
         engine.plan_folders(add=[tmp_path / p for p in add], remove=[tmp_path / p for p in remove])
+
+
+def test_first_folder_is_main(engine: Engine, store: Store, tmp_path: Path) -> None:
+    music, samples = folder(tmp_path, "music"), folder(tmp_path, "samples")
+
+    engine.apply(engine.plan_folders(add=[music, samples]), assume_yes)
+
+    assert store.main_library_folder() == n(music)
+
+
+def test_main_folder_chosen(engine: Engine, store: Store, tmp_path: Path) -> None:
+    music, big = folder(tmp_path, "music"), folder(tmp_path, "big", "music")
+    engine.apply(engine.plan_folders(add=[music, big]), assume_yes)
+
+    plan = engine.plan_folders(main=big)
+    engine.apply(plan, assume_yes)
+
+    assert plan.folders == (FolderChange("main", n(big)),)
+    assert "becomes the main folder" in render_text(plan)
+    assert store.main_library_folder() == n(big)
+
+
+def test_main_folder_added_in_the_same_plan(engine: Engine, store: Store, tmp_path: Path) -> None:
+    music, big = folder(tmp_path, "music"), folder(tmp_path, "big")
+    engine.apply(engine.plan_folders(add=[music]), assume_yes)
+
+    engine.apply(engine.plan_folders(add=[big], main=big), assume_yes)
+
+    assert store.main_library_folder() == n(big)
+
+
+def test_main_folder_not_listed(engine: Engine, tmp_path: Path) -> None:
+    engine.apply(engine.plan_folders(add=[folder(tmp_path, "music")]), assume_yes)
+
+    with pytest.raises(InvalidArgumentError, match="not a library folder"):
+        engine.plan_folders(main=folder(tmp_path, "other"))
+
+
+def test_main_folder_removed(engine: Engine, store: Store, tmp_path: Path) -> None:
+    music, samples = folder(tmp_path, "music"), folder(tmp_path, "samples")
+    engine.apply(engine.plan_folders(add=[music, samples]), assume_yes)
+
+    plan = engine.plan_folders(remove=[music])
+    engine.apply(plan, assume_yes)
+
+    assert FolderChange("main", n(samples)) in plan.folders
+    assert store.main_library_folder() == n(samples)
+
+
+def test_parent_takes_over_main(engine: Engine, store: Store, tmp_path: Path) -> None:
+    other, house = folder(tmp_path, "other"), folder(tmp_path, "music", "house")
+    engine.apply(engine.plan_folders(add=[house, other]), assume_yes)
+
+    engine.apply(engine.plan_folders(add=[tmp_path / "music"]), assume_yes)
+
+    assert store.main_library_folder() == n(tmp_path / "music")

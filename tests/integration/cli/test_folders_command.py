@@ -27,7 +27,7 @@ def test_folder_added_listed_and_scanned(tmp_path: Path) -> None:
 
     assert added.exit_code == 0, added.output
     assert json.loads(listed.stdout)["folders"] == [
-        {"path": normalize_path(str(music)), "found": True}
+        {"path": normalize_path(str(music)), "found": True, "main": True}
     ]
     assert scanned.exit_code == 0, scanned.output
     assert "scan library folders" in scanned.stdout
@@ -51,3 +51,19 @@ def test_scan_without_folders(tmp_path: Path) -> None:
 
     assert result.exit_code == 1
     assert "no library folders" in result.output
+
+
+def test_main_folder_from_the_cli(tmp_path: Path) -> None:
+    music, big = tmp_path / "music", tmp_path / "big"
+    music.mkdir()
+    big.mkdir()
+    invoke(tmp_path, "folders", "add", str(music), str(big), "--apply", "--yes")
+
+    chosen = invoke(tmp_path, "folders", "main", str(big), "--apply", "--yes")
+    listed = invoke(tmp_path, "folders")
+
+    assert chosen.exit_code == 0, chosen.output
+    assert listed.stdout.splitlines() == [
+        normalize_path(str(music)),
+        f"{normalize_path(str(big))}  (main)",
+    ]

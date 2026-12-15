@@ -106,7 +106,7 @@ def folders_document(folders: Sequence[LibraryFolder]) -> dict[str, JSONValue]:
     return {
         "format": FOLDERS_FORMAT,
         "version": 1,
-        "folders": [{"path": f.path, "found": f.found} for f in folders],
+        "folders": [{"path": f.path, "found": f.found, "main": f.main} for f in folders],
     }
 
 

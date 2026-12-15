@@ -21,8 +21,8 @@ def full_track(path: str = "/music/a.mp3") -> Track:
         key_original="12A",
         rating=4,
         color="#112233",
-        date_added=datetime.date(2026, 10, 26),
-        last_played=datetime.datetime(2026, 10, 25, 23, 59, 58, 123456),
+        date_added=datetime.datetime(2026, 10, 26, 18, 4, 31, tzinfo=datetime.UTC),
+        last_played=datetime.datetime(2026, 10, 25, 23, 59, 58, 123456, tzinfo=datetime.UTC),
         tags=("Peak", "Vocals"),
         cues=(
             Cue(kind=CueKind.HOT, start_us=1_234_567, slot=0, name="Drop", color="#FF0000"),

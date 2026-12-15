@@ -24,7 +24,14 @@ from typing import Any, cast
 import yaml
 
 from tunedex.model.playlist import MatchMode
-from tunedex.renaming import Pattern, PatternError, parse_pattern
+from tunedex.renaming import (
+    PathPattern,
+    Pattern,
+    PatternError,
+    parse_path_pattern,
+    parse_pattern,
+    unsorted_problem,
+)
 from tunedex.rules.conditions import Condition, field_kind, from_mapping
 from tunedex.rules.errors import RuleError
 from tunedex.rules.fixes import BY_NAME, FIXES, Fix, fix_options
@@ -61,6 +68,10 @@ class RuleSet:
     rules: tuple[UserRule, ...]
     rename: Pattern | None = None
     """The file name pattern of ``tunedex rename``, when the rules file sets one."""
+    organize: PathPattern | None = None
+    """The path pattern of ``tunedex organize``, when the rules file sets one."""
+    unsorted: str | None = None
+    """The folder of ``tunedex organize`` for tracks its pattern cannot name, when set."""
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -81,7 +92,13 @@ class RuleSet:
         order = {fix.name: index for index, fix in enumerate(FIXES)}
         fixes.sort(key=lambda item: order[item[0].name])
         rules = tuple(rule for rule in self.rules if rule.id in chosen)
-        return RuleSet(fixes=tuple(fixes), rules=rules, rename=self.rename)
+        return RuleSet(
+            fixes=tuple(fixes),
+            rules=rules,
+            rename=self.rename,
+            organize=self.organize,
+            unsorted=self.unsorted,
+        )
 
 
 def defaults() -> RuleSet:
@@ -117,16 +134,21 @@ def parse(data: Any, *, origin: str = "rules") -> RuleSet:
     errors: list[str] = []
     mapping = {} if data is None else _mapping(data)
     if mapping is None:
-        raise RuleError(f"{origin}: expected a mapping with `fixes`, `rules` and `rename`")
-    unknown = set(mapping) - {"fixes", "rules", "rename"}
+        raise RuleError(
+            f"{origin}: expected a mapping with `fixes`, `rules`, `rename` and `organize`"
+        )
+    unknown = set(mapping) - {"fixes", "rules", "rename", "organize"}
     if unknown:
         errors.append(f"unknown sections: {', '.join(sorted(unknown))}")
     fixes = _fixes({} if mapping.get("fixes") is None else mapping["fixes"], errors)
     rules = _rules([] if mapping.get("rules") is None else mapping["rules"], errors)
     rename = None if mapping.get("rename") is None else _rename(mapping["rename"], errors)
+    organize, unsorted = (
+        (None, None) if mapping.get("organize") is None else _organize(mapping["organize"], errors)
+    )
     if errors:
         raise RuleError(f"{origin}:\n" + "\n".join(f"  {e}" for e in errors))
-    return RuleSet(fixes=fixes, rules=rules, rename=rename)
+    return RuleSet(fixes=fixes, rules=rules, rename=rename, organize=organize, unsorted=unsorted)
 
 
 def _rename(data: Any, errors: list[str]) -> Pattern | None:
@@ -141,6 +163,32 @@ def _rename(data: Any, errors: list[str]) -> Pattern | None:
     except PatternError as error:
         errors.append(f"rename: {error}")
         return None
+
+
+def _organize(data: Any, errors: list[str]) -> tuple[PathPattern | None, str | None]:
+    settings = _mapping(data)
+    if (
+        settings is None
+        or not settings
+        or not set(settings) <= {"pattern", "unsorted"}
+        or not all(isinstance(value, str) for value in settings.values())
+    ):
+        errors.append(
+            "organize: expected a mapping with a pattern, an unsorted folder or both, such as"
+            " {pattern: '{genre|Unsorted}/{artist} - {title}', unsorted: Unsorted}"
+        )
+        return None, None
+    pattern: PathPattern | None = None
+    if "pattern" in settings:
+        try:
+            pattern = parse_path_pattern(settings["pattern"])
+        except PatternError as error:
+            errors.append(f"organize: {error}")
+    unsorted: str | None = settings.get("unsorted")
+    if unsorted is not None and (problem := unsorted_problem(unsorted)):
+        errors.append(f"organize: {problem}")
+        unsorted = None
+    return pattern, unsorted
 
 
 def _fixes(data: Any, errors: list[str]) -> tuple[tuple[Fix, Mapping[str, Any]], ...]:

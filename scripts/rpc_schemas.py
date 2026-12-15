@@ -238,7 +238,8 @@ INTEGER_FIELDS = [
     "happiness",
     "popularity",
 ]
-DATE_FIELDS = ["date_added", "date_modified", "release_date", "last_played"]
+DATE_FIELDS = ["date_modified", "release_date"]
+DATETIME_FIELDS = ["date_added", "last_played"]
 
 
 def _track(*, listed: bool = False) -> Schema:
@@ -246,7 +247,13 @@ def _track(*, listed: bool = False) -> Schema:
     fields |= {name: nullable(STRING) for name in TEXT_FIELDS}
     fields |= {name: nullable(INTEGER) for name in INTEGER_FIELDS}
     fields["bpm"] = nullable(NUMBER)
-    fields |= {name: nullable(STRING) for name in DATE_FIELDS}
+    fields |= {
+        name: described(nullable(STRING), "A day, such as 2026-12-12.") for name in DATE_FIELDS
+    }
+    fields |= {
+        name: described(nullable(STRING), "A moment in UTC, such as 2026-12-12T18:04:31+00:00.")
+        for name in DATETIME_FIELDS
+    }
     fields |= {
         "key": nullable(ref("key")),
         "tags": array(STRING),
@@ -317,7 +324,7 @@ def _plan() -> Schema:
                 )
             ),
             "untouched_playlists": INTEGER,
-            "folders": array(result({"change": enum("added", "removed"), "path": STRING})),
+            "folders": array(result({"change": enum("added", "removed", "main"), "path": STRING})),
             "files": array(
                 result(
                     {
@@ -830,6 +837,11 @@ def _read_methods() -> dict[str, Method]:
                                 "found": described(
                                     BOOLEAN, "Whether it is a folder on this computer now."
                                 ),
+                                "main": described(
+                                    BOOLEAN,
+                                    "Whether plan.organize moves the files into this folder."
+                                    " Exactly one folder is main.",
+                                ),
                             }
                         )
                     ),
@@ -1073,6 +1085,36 @@ def _plan_methods() -> dict[str, Method]:
             ),
             "Plan renaming files from their tags (tunedex rename); with no filter, of every track.",
         ),
+        "plan.organize": (
+            params(
+                {
+                    "pattern": described(
+                        STRING,
+                        "A path pattern, folders separated by /. Default: the rules file's,"
+                        ' else "{genre|Unsorted}/{artist} - {title}".',
+                    ),
+                    "to": described(
+                        {**STRING, "minLength": 1},
+                        "The folder to move the files into. Default: the main library folder.",
+                    ),
+                    "unsorted": described(
+                        STRING,
+                        "The folder of the destination for the tracks the pattern cannot name"
+                        " (a field with no value and no fallback, or an empty name); they keep"
+                        ' their file name. "" skips them instead. Default: the rules file\'s,'
+                        ' else "Unsorted".',
+                    ),
+                    "clean": described(
+                        BOOLEAN,
+                        "Also trash the files of the library folders that are neither audio nor"
+                        " playlists. A restore does not bring them back. Default: false.",
+                    ),
+                    **selection(),
+                }
+            ),
+            "Plan moving the tracks' files into one folder at paths from their tags (tunedex"
+            " organize); with no filter, of every track.",
+        ),
         "plan.folders": (
             params(
                 {
@@ -1084,9 +1126,14 @@ def _plan_methods() -> dict[str, Method]:
                         array({**STRING, "minLength": 1}),
                         "Library folders to remove. Their tracks stay.",
                     ),
+                    "main": described(
+                        {**STRING, "minLength": 1},
+                        "The library folder to make main, listed or added in this plan.",
+                    ),
                 }
             ),
-            "Plan adding and removing library folders. Give at least one folder.",
+            "Plan adding and removing library folders, and choosing the main one. Give at"
+            " least one folder.",
         ),
         "plan.playlists": (
             params(

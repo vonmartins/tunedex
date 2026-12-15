@@ -208,7 +208,7 @@ class MixxxReader:
             "color": None if row["color"] is None else f"#{row['color'] & 0xFFFFFF:06X}",
             "play_count": row["timesplayed"] or None,
             "last_played": _datetime(row["last_played_at"]),
-            "date_added": _date(row["datetime_added"]),
+            "date_added": _datetime(row["datetime_added"]),
             "cues": self._cues(path, cue_rows, sample_rate, unmapped),
             "beatgrid": self._grid(path, row, sample_rate, unmapped),
         }
@@ -411,12 +411,9 @@ def _datetime(value: object) -> datetime.datetime | None:
         parsed = datetime.datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
     except ValueError:
         return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=datetime.UTC)
-
-
-def _date(value: object) -> datetime.date | None:
-    parsed = _datetime(value)
-    return None if parsed is None else parsed.date()
+    return (parsed if parsed.tzinfo else parsed.replace(tzinfo=datetime.UTC)).astimezone(
+        datetime.UTC
+    )
 
 
 def node_keys(folders: Sequence[Node]) -> dict[NodeId, str]:

@@ -164,7 +164,7 @@ def test_track_read(database: MixxxDatabase) -> None:
         "mp3",
     )
     assert track.last_played == datetime.datetime(2026, 10, 1, 21, 30, tzinfo=datetime.UTC)
-    assert track.date_added == datetime.date(2026, 9, 1)
+    assert track.date_added == datetime.datetime(2026, 9, 1, 10, 0, tzinfo=datetime.UTC)
     assert track.unmapped["mixxx"] == {
         "id": 1,
         "replaygain": 0.5,

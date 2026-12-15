@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tunedex.invalid/rpc/1/plan.organize.params.json",
+  "title": "Plan moving the tracks' files into one folder at paths from their tags (tunedex organize); with no filter, of every track.",
+  "type": "object",
+  "properties": {
+    "pattern": {
+      "type": "string",
+      "description": "A path pattern, folders separated by /. Default: the rules file's, else \"{genre|Unsorted}/{artist} - {title}\"."
+    },
+    "to": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The folder to move the files into. Default: the main library folder."
+    },
+    "unsorted": {
+      "type": "string",
+      "description": "The folder of the destination for the tracks the pattern cannot name (a field with no value and no fallback, or an empty name); they keep their file name. \"\" skips them instead. Default: the rules file's, else \"Unsorted\"."
+    },
+    "clean": {
+      "type": "boolean",
+      "description": "Also trash the files of the library folders that are neither audio nor playlists. A restore does not bring them back. Default: false."
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "The track's id or the path of its file.",
+        "minLength": 1
+      },
+      "description": "Only these tracks, by id or by the path of the file. Not empty.",
+      "minItems": 1
+    },
+    "where": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Where expressions that must all hold, such as \"bpm>=125\"."
+    },
+    "any": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Where expressions of which at least one must hold, such as \"artist=\"."
+    },
+    "search": {
+      "type": "string",
+      "description": "Words that must each be in the title, artist, album, remixer, label, comment or file name, ignoring case and accents."
+    },
+    "under": {
+      "type": "string",
+      "description": "Only tracks under this folder."
+    },
+    "playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Only tracks of these playlists or folders, by path such as \"Sets/Friday\"."
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Only tracks linked to these sources, by name such as \"mixxx-1a2b3c4d5e6f\" or by kind such as \"mixxx\"."
+    },
+    "missing": {
+      "type": "boolean",
+      "description": "Only tracks whose file is not on this computer."
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

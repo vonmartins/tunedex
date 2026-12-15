@@ -30,6 +30,7 @@ from tunedex.model.unmapped import JSONValue
 from tunedex.planning import ApplyResult, Engine, Plan, to_json
 from tunedex.planning.deduplicating import Decision, Group, GroupKey, find_duplicates
 from tunedex.planning.engine import WriteProgress
+from tunedex.planning.organizing import chosen_pattern, chosen_unsorted
 from tunedex.planning.playlists import (
     Add,
     Create,
@@ -358,8 +359,12 @@ def plan_scan(work: Work, params: Params) -> JSONValue:
 def plan_folders(work: Work, params: Params) -> JSONValue:
     add = [_folder(text) for text in params.get("add", [])]
     remove = [_file(text) for text in params.get("remove", [])]
+    main = params.get("main")
     with work.engine() as engine:
-        return work.keep(engine.plan_folders(add=add, remove=remove))
+        plan = engine.plan_folders(
+            add=add, remove=remove, main=None if main is None else _file(main)
+        )
+        return work.keep(plan)
 
 
 def plan_import(work: Work, params: Params) -> JSONValue:
@@ -506,6 +511,22 @@ def plan_rename(work: Work, params: Params) -> JSONValue:
     chosen = _pattern(work.home, params.get("pattern"))
     with work.engine() as engine:
         return work.keep(engine.plan_rename(chosen, selection=selection))
+
+
+def plan_organize(work: Work, params: Params) -> JSONValue:
+    selection = _selection(params)
+    to = _optional_folder(params, "to")
+    chosen = chosen_pattern(params.get("pattern"), work.home.rules_file)
+    unsorted = chosen_unsorted(params.get("unsorted"), work.home.rules_file)
+    with work.engine() as engine:
+        plan = engine.plan_organize(
+            chosen,
+            to=to,
+            selection=selection,
+            clean=params.get("clean", False),
+            unsorted=unsorted,
+        )
+        return work.keep(plan)
 
 
 def plan_edit(work: Work, params: Params) -> JSONValue:
@@ -713,6 +734,7 @@ WORK: dict[str, Callable[[Work, Params], JSONValue]] = {
     "plan.export": plan_export,
     "plan.write_tags": plan_write_tags,
     "plan.rename": plan_rename,
+    "plan.organize": plan_organize,
     "plan.edit": plan_edit,
     "plan.playlists": plan_playlists,
     "plan.folders": plan_folders,

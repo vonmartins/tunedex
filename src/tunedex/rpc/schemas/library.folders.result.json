@@ -22,10 +22,15 @@
           "found": {
             "type": "boolean",
             "description": "Whether it is a folder on this computer now."
+          },
+          "main": {
+            "type": "boolean",
+            "description": "Whether plan.organize moves the files into this folder. Exactly one folder is main."
           }
         },
         "required": [
           "found",
+          "main",
           "path"
         ],
         "additionalProperties": false

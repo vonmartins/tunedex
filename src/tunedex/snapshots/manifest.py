@@ -68,6 +68,8 @@ class Snapshot:
     reason: str | None
     files: tuple[FileRecord, ...]
     renames: tuple[Rename, ...] = ()
+    created_folders: tuple[str, ...] = ()
+    """Folders the renames create; restoring removes those left empty."""
 
     @property
     def sequence(self) -> int:
@@ -90,7 +92,7 @@ def dump_manifest(snapshot: Snapshot) -> str:
             files.append(entry)
         else:
             files.append({"path": record.path, "present": False})
-    document = {
+    document: dict[str, Any] = {
         "manifest_version": MANIFEST_VERSION,
         "id": snapshot.id,
         "target": snapshot.target,
@@ -101,6 +103,8 @@ def dump_manifest(snapshot: Snapshot) -> str:
     }
     if snapshot.renames:
         document["renames"] = [{"old": r.old, "new": r.new} for r in snapshot.renames]
+    if snapshot.created_folders:
+        document["created_folders"] = list(snapshot.created_folders)
     return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
 
 
@@ -125,6 +129,7 @@ def load_manifest(text: str) -> Snapshot:
                 Rename(_text(entry["old"]), _text(entry["new"]))
                 for entry in document.get("renames", [])
             ),
+            created_folders=tuple(_text(f) for f in document.get("created_folders", [])),
         )
     except SnapshotCorruptError:
         raise

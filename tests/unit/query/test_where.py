@@ -47,7 +47,9 @@ def test_empty_and_not_empty() -> None:
 
 
 def test_dates_keys_and_tags() -> None:
-    assert parse_where("date_added>=2026-01-01").holds(track(date_added=datetime.date(2026, 3, 1)))
+    assert parse_where("date_added>=2026-01-01").holds(
+        track(date_added=datetime.datetime(2026, 3, 1, 18, tzinfo=datetime.UTC))
+    )
     assert parse_where("key=1m").holds(track(key=parse_open_key("1m")))
     assert parse_where("key=Am").holds(track(key=parse_open_key("1m")))
     assert parse_where("tags=warmup").holds(track(tags=("Warmup",)))

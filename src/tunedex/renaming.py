@@ -2,10 +2,12 @@
 
 A pattern is text with placeholders. ``{artist}`` stands for a field. An optional part
 holds literal text and exactly one field name, such as ``{ (remixer remix)}``, and is
-left out when that field is empty. Patterns are not Python format strings: no
+left out when that field is empty. ``{genre|Unsorted}`` writes ``Unsorted`` when the
+field is empty. Patterns are not Python format strings: no
 attribute access or format specs.
 """
 
+import dataclasses
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -13,6 +15,9 @@ from dataclasses import dataclass
 from tunedex.model.track import TEXT_FIELDS, Track
 
 DEFAULT_PATTERN = "{artist} - {title}"
+DEFAULT_PATH_PATTERN = "{genre|Unsorted}/{artist} - {title}"
+DEFAULT_UNSORTED = "Unsorted"
+"""The folder, in the destination, of the tracks an organize pattern cannot name."""
 FIELDS = frozenset({*TEXT_FIELDS, "year", "bpm", "key", "track_number"})
 MAX_NAME_BYTES = 255
 
@@ -36,6 +41,8 @@ class _Field:
     before: str = ""
     after: str = ""
     optional: bool = False
+    fallback: str | None = None
+    """Written instead of an empty field."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +69,9 @@ class Pattern:
                 pieces.append(part)
                 continue
             value = field_text(track, part.name)
+            if value is None and part.fallback is not None:
+                pieces.append(part.fallback)
+                continue
             if value is None:
                 if part.optional:
                     continue
@@ -70,14 +80,69 @@ class Pattern:
         return "".join(pieces)
 
 
+@dataclass(frozen=True, slots=True)
+class PathPattern:
+    """A pattern of folders and a file name, separated by ``/``."""
+
+    text: str
+    segments: tuple[Pattern, ...]
+
+    def format(self, track: Track, extension: str) -> tuple[str, ...] | Missing | None:
+        """The folder names and the file name ``track`` gets, each made safe.
+
+        ``Missing`` when a needed field is empty, ``None`` when a segment comes out empty.
+        A ``/`` in a field value never makes a folder.
+        """
+        names: list[str] = []
+        last = len(self.segments) - 1
+        for index, segment in enumerate(self.segments):
+            stem = segment.format(track)
+            if isinstance(stem, Missing):
+                return stem
+            name = safe_name(stem, extension if index == last else "")
+            if name is None:
+                return None
+            names.append(name)
+        return tuple(names)
+
+
+def parse_path_pattern(text: str) -> PathPattern:
+    """Parse a pattern with folders, such as ``{genre}/{artist} - {title}``."""
+    pieces: list[str] = []
+    start, depth = 0, 0
+    for index, char in enumerate(text):
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+        elif char == "/" and depth == 0:
+            pieces.append(text[start:index])
+            start = index + 1
+    pieces.append(text[start:])
+    if any(not piece.strip() for piece in pieces):
+        raise PatternError(f"pattern {text!r}: an empty folder name (a '/' at either end, or '//')")
+    segments = tuple(_parse(text, piece) for piece in pieces)
+    if not any(segment.fields for segment in segments):
+        raise PatternError(f"pattern {text!r} has no field")
+    return PathPattern(text, segments)
+
+
 def parse_pattern(text: str) -> Pattern:
     """Parse ``text``; raise ``PatternError`` naming what is wrong."""
+    pattern = _parse(text, text)
+    if not pattern.fields:
+        raise PatternError(f"pattern {text!r} has no field")
+    return pattern
+
+
+def _parse(pattern: str, text: str) -> Pattern:
+    """The parts of ``text``, a piece of ``pattern``, which errors name."""
     parts: list[str | _Field] = []
     position = 0
     while position < len(text):
         opening, closing = text.find("{", position), text.find("}", position)
         if closing != -1 and (opening == -1 or closing < opening):
-            raise PatternError(f"pattern {text!r}: '}}' without '{{'")
+            raise PatternError(f"pattern {pattern!r}: '}}' without '{{'")
         if opening == -1:
             parts.append(text[position:])
             break
@@ -85,18 +150,26 @@ def parse_pattern(text: str) -> Pattern:
             parts.append(text[position:opening])
         end = text.find("}", opening)
         if end == -1:
-            raise PatternError(f"pattern {text!r}: '{{' without '}}'")
+            raise PatternError(f"pattern {pattern!r}: '{{' without '}}'")
         content = text[opening + 1 : end]
         if "{" in content:
-            raise PatternError(f"pattern {text!r}: braces cannot be nested")
-        parts.append(_placeholder(text, content))
+            raise PatternError(f"pattern {pattern!r}: braces cannot be nested")
+        parts.append(_placeholder(pattern, content))
         position = end + 1
-    if not any(isinstance(part, _Field) for part in parts):
-        raise PatternError(f"pattern {text!r} has no field")
     return Pattern(text, tuple(parts))
 
 
 def _placeholder(pattern: str, content: str) -> _Field:
+    if "|" in content:
+        name, _, fallback = content.partition("|")
+        if not _IDENTIFIER.fullmatch(name):
+            raise PatternError(
+                f"pattern {pattern!r}: a fallback such as {{genre|Unsorted}} follows a field"
+                f" name alone, not {{{content}}}"
+            )
+        if not fallback.strip():
+            raise PatternError(f"pattern {pattern!r}: {{{content}}} has an empty fallback")
+        return dataclasses.replace(_placeholder(pattern, name), fallback=fallback)
     if _IDENTIFIER.fullmatch(content):
         if content not in FIELDS:
             raise PatternError(
@@ -146,3 +219,17 @@ def safe_name(stem: str, extension: str) -> str | None:
     if len(encoded) > budget:
         stem = encoded[:budget].decode("utf-8", errors="ignore").rstrip(". ")
     return stem + extension if stem else None
+
+
+def unsorted_problem(name: str) -> str | None:
+    """Why ``name`` cannot be the unsorted folder of organize, or ``None`` if it can.
+
+    It is one folder name, valid on every system; empty means no unsorted folder.
+    """
+    if name == "":
+        return None
+    fixed = safe_name(name, "")
+    if fixed != name or name in {".", ".."}:
+        hint = f"; try {fixed!r}" if fixed and fixed not in {".", ".."} else ""
+        return f"unsorted {name!r}: not a valid folder name{hint}"
+    return None

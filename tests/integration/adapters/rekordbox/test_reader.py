@@ -201,7 +201,7 @@ def test_numeric_fields(tmp_path: Path) -> None:
     assert track.bpm == 126.42
     assert track.duration_us == 363_000_000
     assert (track.bitrate, track.sample_rate, track.play_count) == (320, 44100, 2)
-    assert track.date_added == datetime.date(2026, 8, 22)
+    assert track.date_added == datetime.datetime(2026, 8, 22, tzinfo=datetime.UTC)
 
 
 def test_unanalysed_track(tmp_path: Path) -> None:

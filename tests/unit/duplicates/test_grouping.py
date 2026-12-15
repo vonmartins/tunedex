@@ -99,14 +99,18 @@ CUE = Cue(kind=CueKind.HOT, start_us=0, slot=0)
         (dict(file_format="flac"), dict(file_format="mp3", bitrate=320), "lossless"),
         (dict(file_format="mp3", bitrate=320), dict(file_format="mp3", bitrate=128), "bitrate"),
         (dict(bitrate=320, cues=(CUE,)), dict(bitrate=320), "cues"),
-        (dict(bitrate=320), dict(bitrate=320, date_added=datetime.date(2020, 1, 1)), "oldest"),
+        (
+            dict(bitrate=320),
+            dict(bitrate=320, date_added=datetime.datetime(2020, 1, 1, tzinfo=datetime.UTC)),
+            "oldest",
+        ),
         (dict(), dict(), "path"),
     ],
 )
 def test_suggestion(best: dict[str, Any], other: dict[str, Any], reason: str) -> None:
     kept, dropped = track("a.mp3", **best), track("b.mp3", **other)
     if reason == "oldest":
-        kept = track("z.mp3", date_added=datetime.date(2019, 1, 1), **best)
+        kept = track("z.mp3", date_added=datetime.datetime(2019, 1, 1, tzinfo=datetime.UTC), **best)
 
     ranked = rank([dropped, kept], facts(kept, dropped))
 

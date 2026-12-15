@@ -203,7 +203,7 @@ class RekordboxReader:
         values |= {
             "bpm": self._positive_float(attrs, "AverageBpm"),
             "duration_us": _seconds_to_us(self._positive_float(attrs, "TotalTime")),
-            "date_added": self._date(attrs, "DateAdded"),
+            "date_added": _midnight(self._date(attrs, "DateAdded")),
             "rating": self._rating(attrs),
             "color": self._colour(attrs),
             "file_format": format_of_extension(path),
@@ -461,3 +461,8 @@ def _rgb(mark: ET.Element) -> str | None:
         return None
     red, green, blue = (p or 0 for p in parts)
     return f"#{red:02X}{green:02X}{blue:02X}"
+
+
+def _midnight(day: datetime.date | None) -> datetime.datetime | None:
+    """A day Rekordbox gives as the moment it starts, in UTC."""
+    return None if day is None else datetime.datetime.combine(day, datetime.time(), datetime.UTC)

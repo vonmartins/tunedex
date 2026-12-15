@@ -22,7 +22,7 @@ from tunedex.snapshots.manifest import (
     dump_manifest,
     load_manifest,
 )
-from tunedex.snapshots.moves import move_file, name_free
+from tunedex.snapshots.moves import move_file, name_free, remove_empty
 from tunedex.tagwrite.regions import LayoutError, audio_region, audio_sha256, copy_range
 
 DEFAULT_KEEP = 10
@@ -76,15 +76,18 @@ class SnapshotStore:
         ``exact`` copies every file byte for byte instead, for callers that already
         made sure nothing writes to them and need the copies to match their hashes.
         ``renames`` are recorded with the copies: restoring the snapshot renames each
-        file back to its old name before putting the copies back.
+        file back to its old path, creating the folders it needs, before putting the copies
+        back, and then removes the folders the renames created that are left empty.
         """
+        moved = tuple(renames)
         return self._create(
             target,
             _check_files(files),
             reason=reason,
             protect=(),
             exact=exact,
-            renames=tuple(renames),
+            renames=moved,
+            created_folders=_folders_to_create(Path(r.new) for r in moved),
         )
 
     def create_tags(
@@ -107,6 +110,7 @@ class SnapshotStore:
         exact: bool = False,
         tags: bool = False,
         renames: tuple[Rename, ...] = (),
+        created_folders: tuple[str, ...] = (),
     ) -> Snapshot:
         directory = self._target_dir(target)
         directory.mkdir(parents=True, exist_ok=True)
@@ -132,6 +136,7 @@ class SnapshotStore:
                 reason=reason,
                 files=records,
                 renames=renames,
+                created_folders=created_folders,
             )
             _write_synced(temporary / MANIFEST, dump_manifest(snapshot).encode("utf-8"))
             temporary.rename(directory / snapshot_id)
@@ -218,6 +223,7 @@ class SnapshotStore:
             protect={snapshot.id},
             tags=any(record.tags is not None for record in snapshot.files),
             renames=tuple(Rename(old=r.new, new=r.old) for r in reversed(snapshot.renames)),
+            created_folders=_folders_to_create(Path(r.old) for r in snapshot.renames),
         )
         try:
             self._apply(snapshot)
@@ -249,6 +255,7 @@ class SnapshotStore:
     def _apply(self, snapshot: Snapshot) -> None:
         for rename in reversed(snapshot.renames):
             _undo_rename(rename)
+        remove_empty([Path(folder) for folder in snapshot.created_folders])
         self._put_back(snapshot, snapshot.files)
 
     def _put_back(self, snapshot: Snapshot, records: Iterable[FileRecord]) -> None:
@@ -399,6 +406,16 @@ def _check_restorable(snapshot: Snapshot) -> None:
             f"cannot restore snapshot {snapshot.id}; nothing was changed. Files: "
             + "; ".join(problems)
         )
+
+
+def _folders_to_create(paths: Iterable[Path]) -> tuple[str, ...]:
+    """The folders that do not exist yet and that files at ``paths`` need, outermost first."""
+    missing: dict[str, None] = {}
+    for path in paths:
+        for folder in reversed(path.parents):
+            if not folder.is_dir():
+                missing[os.fspath(folder)] = None
+    return tuple(missing)
 
 
 def _undo_rename(rename: Rename) -> None:
