@@ -20,6 +20,7 @@ tunedex scan --apply            # scan every library folder
 - Adding and removing folders is a plan like any other change, with a snapshot you can [restore](snapshots.md).
 - A folder inside a library folder is already scanned with it, so it cannot be added. A folder that holds library folders replaces them.
 - Removing a folder does not change its tracks. They stay in the library, with their playlists and cues.
+- One library folder is the **main** one: [`organize`](organize.md) moves files there. The first folder you add is the main one; `tunedex folders main PATH` chooses another, and `tunedex folders` marks it `(main)`.
 - A library folder that is not on this computer now, such as an unplugged drive, is skipped with a warning. Its tracks are left as they are, not marked missing.
 
 Apps that use tunedex share the same folders, through `library.folders` and `plan.folders` in [`tunedex rpc`](../reference/rpc.md).

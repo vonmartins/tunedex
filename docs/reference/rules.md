@@ -33,7 +33,7 @@ Fixes run in this order, each one seeing the result of the previous ones:
 
 ## The rules file
 
-A rules file has three optional sections, `fixes`, `rules` and `rename`:
+A rules file has four optional sections, `fixes`, `rules`, `rename` and `organize`:
 
 ```yaml
 fixes:
@@ -54,6 +54,8 @@ rules:
     then: {set: genre, value: Drum And Bass}
 rename:
   pattern: '{artist} - {title}{ (remixer remix)}'
+organize:
+  pattern: '{genre|Unsorted}/{artist}/{artist} - {title}'
 ```
 
 ### `fixes`
@@ -99,6 +101,18 @@ rename:
 
 `pattern` is the only key. A pattern with an unknown field, or with an optional part that does not hold exactly one field, is reported with the other errors of the file. The [renaming guide](../guides/rename.md#patterns) describes patterns.
 
+### `organize`
+
+The path pattern of [`tunedex organize`](../guides/organize.md), used when the command gets no `--pattern`:
+
+```yaml
+organize:
+  pattern: '{genre|Unsorted}/{artist} - {title}'
+  unsorted: Inbox
+```
+
+It has two keys, each optional: `pattern`, and `unsorted`, the folder for the tracks the pattern cannot name, used when the command gets no `--unsorted` (see [the Unsorted folder](../guides/organize.md#the-unsorted-folder)). `unsorted: ''` skips those tracks. Folders are separated by `/`. Errors in the pattern, such as an empty folder name, are reported with the other errors of the file. The [organizing guide](../guides/organize.md#patterns) describes patterns.
+
 ## Conditions
 
 A condition names a `field`, an `op` and, for most operators, a `value` (or `values` for `in`):
@@ -120,6 +134,7 @@ A condition names a `field`, an `op` and, for most operators, a `value` (or `val
 
 - Text comparisons ignore case, except `matches`, which takes a regular expression.
 - A condition on an empty field is false for every operator except `empty`, `not_equals` and `not_contains`.
+- `date_added` and `last_played` hold a date and time. A day, such as `2026-11-12`, stands for the whole of that day in UTC: `date_added=2026-11-12` holds for a track added at any time that day, and `date_added>2026-11-12` from the next day on. A date and time, such as `2026-11-12T18:00:00Z`, compares exactly. Setting one of them to a day gives midnight UTC.
 - `enrich` compares the outcome of the track's [enrich state](../guides/enrich.md#enrich-state), such as `not_recognized`; it is empty for a track enrich never tried. An unknown outcome is an error. Rules cannot `set` it.
 
 An unknown fix, field, operator, option or action, or an invalid regular expression, is an `invalid_rule` error that names the rule. Nothing is planned.
@@ -144,5 +159,6 @@ tunedex list --where "comment="
 
 - `FIELD=` with no value matches an empty field, and `FIELD!=` matches a field with a value.
 - On `tags`, `=` and `!=` mean contains and does not contain.
+- `date_added>=2026-12-01` matches the tracks added since the start of that day. Sort by `date_added`, newest first, for the most recently added.
 - `enrich=not_recognized` matches tracks enrich did not recognize, and `enrich=` the tracks it never tried.
 - `--where` is repeatable, and every condition must hold.

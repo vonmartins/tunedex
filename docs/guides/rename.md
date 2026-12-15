@@ -10,7 +10,7 @@ tunedex rename --track ~/Music/dl/track01.mp3              # one file
 tunedex rename --pattern "{artist} - {title}{ (remixer remix)}"
 ```
 
-The plan shows each old and new name. Files stay in their folders and keep their extension.
+The plan shows each old and new name. Files stay in their folders and keep their extension. To move files into folders, use [`organize`](organize.md).
 
 ## Patterns
 
@@ -26,6 +26,7 @@ In a pattern:
     - `bpm` is a whole number.
     - `key` is in Open Key notation, such as `8m`.
     - `track_number` has two digits, such as `03`.
+- `{field|text}` gives a **fallback**, `text`, for a track with no value for the field: `{artist|Unknown} - {title}`.
 - `{ (remixer remix)}` is an **optional part**: text and one field inside the braces. It is written only when the field has a value, so `{artist} - {title}{ (remixer remix)}` gives `Bicep - Glue (Scuba remix).flac` and `Bicep - Glue.flac`.
 - A field the pattern does not know is an error, and nothing is planned.
 
