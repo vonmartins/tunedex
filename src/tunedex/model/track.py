@@ -55,7 +55,10 @@ INT_FIELDS: dict[str, tuple[int, int | None]] = {
     "happiness": (0, 10),
     "popularity": (0, 10),
 }
-DATE_FIELDS = ("date_added", "date_modified", "release_date")
+DATE_FIELDS = ("date_modified", "release_date")
+"""Fields that hold a day."""
+DATETIME_FIELDS = ("date_added", "last_played")
+"""Fields that hold a moment, with a time zone."""
 
 
 FILE_TIMELINE = "file"
@@ -101,7 +104,7 @@ class Track:
     mix: str | None = None
     label: str | None = None
     play_count: int | None = None
-    date_added: datetime.date | None = None
+    date_added: datetime.datetime | None = None
     date_modified: datetime.date | None = None
     release_date: datetime.date | None = None
     last_played: datetime.datetime | None = None
@@ -137,8 +140,12 @@ class Track:
             value = getattr(self, name)
             if value is not None and type(value) is not datetime.date:
                 raise ValidationError("Track", name, "must be a date")
-        if self.last_played is not None and not isinstance(self.last_played, datetime.datetime):  # pyright: ignore[reportUnnecessaryIsInstance]
-            raise ValidationError("Track", "last_played", "must be a datetime")
+        for name in DATETIME_FIELDS:
+            value = getattr(self, name)
+            if value is None:
+                continue
+            if not isinstance(value, datetime.datetime) or value.tzinfo is None:
+                raise ValidationError("Track", name, "must be a datetime with a time zone")
 
         set_field(self, "bpm", check_positive_float("Track", "bpm", self.bpm))
         set_field(self, "color", check_color("Track", "color", self.color))

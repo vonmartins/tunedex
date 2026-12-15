@@ -8,7 +8,7 @@ import dataclasses
 import datetime
 import hashlib
 import os
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +21,7 @@ from tunedex.adapters.pathmap import PathMapping
 from tunedex.enrich.service import Services
 from tunedex.model.ids import NodeId
 from tunedex.model.library import Library
+from tunedex.model.paths import normalize_path
 from tunedex.model.playlist import Folder
 from tunedex.model.track import Track
 from tunedex.planning.deduplicating import Decision, Group, GroupKey, find_duplicates, plan_merge
@@ -35,7 +36,7 @@ from tunedex.planning.errors import (
 )
 from tunedex.planning.exporting import export_bases, merge_export, target_paths
 from tunedex.planning.fixing import plan_fix
-from tunedex.planning.folders import plan_folder_changes
+from tunedex.planning.folders import inside, plan_folder_changes
 from tunedex.planning.importing import adopt_folder, plan_import
 from tunedex.planning.model import (
     LIBRARY_TARGET,
@@ -52,19 +53,36 @@ from tunedex.planning.model import (
     TagWriteAction,
     TrashFile,
 )
+from tunedex.planning.organizing import (
+    clean_roots,
+    destination_folder,
+    files_to_clean,
+    plan_organize_moves,
+)
 from tunedex.planning.playlists import PlaylistOperation, edit_playlists
 from tunedex.planning.relocating import Progress, plan_relocate
 from tunedex.planning.renames import plan_renames
+from tunedex.planning.render import file_size
 from tunedex.planning.selection import covered, fingerprints, modified, resolve_paths, target_name
 from tunedex.planning.shifting import check_shift, format_shift, plan_shift
 from tunedex.planning.tagging import plan_write_tags
 from tunedex.planning.writer import DirectoryTracker, WriteFile, write_atomically
-from tunedex.renaming import DEFAULT_PATTERN, Pattern, PatternError, parse_pattern
+from tunedex.renaming import (
+    DEFAULT_PATH_PATTERN,
+    DEFAULT_PATTERN,
+    DEFAULT_UNSORTED,
+    PathPattern,
+    Pattern,
+    PatternError,
+    parse_path_pattern,
+    parse_pattern,
+    unsorted_problem,
+)
 from tunedex.rules.conditions import Condition
 from tunedex.rules.ruleset import RuleSet
 from tunedex.snapshots import SnapshotStore
 from tunedex.snapshots.manifest import Rename
-from tunedex.snapshots.moves import move_file, name_free
+from tunedex.snapshots.moves import move_file, name_free, remove_empty
 from tunedex.sources.folder_scan import quick_hash, scan_folder, scan_folders
 from tunedex.store import FileState, Store, StoreError
 from tunedex.store.operations import RefreshState, RelocateTrack, ReplacePlaylists
@@ -294,10 +312,18 @@ class Engine:
         self,
         add: Sequence[str | os.PathLike[str]] = (),
         remove: Sequence[str | os.PathLike[str]] = (),
+        main: str | os.PathLike[str] | None = None,
     ) -> Plan:
-        """Plan removing ``remove`` from the library folders, then adding ``add``."""
+        """Plan removing ``remove`` from the library folders, then adding ``add``, then
+        making ``main`` the main folder."""
         revision = self.store.revision()
-        operations, changes = plan_folder_changes(self.store.library_folders(), add, remove)
+        operations, changes = plan_folder_changes(
+            self.store.library_folders(),
+            add,
+            remove,
+            current_main=self.store.main_library_folder(),
+            main=main,
+        )
         return Plan(
             target=LIBRARY_TARGET,
             title="library folders",
@@ -511,6 +537,67 @@ class Engine:
             warnings=renamed.warnings,
         )
 
+    def plan_organize(
+        self,
+        pattern: PathPattern | str | None = None,
+        *,
+        to: str | os.PathLike[str] | None = None,
+        selection: query.Selection | None = None,
+        under: str | os.PathLike[str] | None = None,
+        clean: bool = False,
+        unsorted: str = DEFAULT_UNSORTED,
+    ) -> Plan:
+        """Plan moving the tracks' files into ``to``, else the main library folder, at the
+        paths ``pattern`` gives, by default ``{genre|Unsorted}/{artist} - {title}``.
+
+        A track the pattern cannot name goes to the ``unsorted`` folder of the destination
+        under its current file name; with ``unsorted`` empty it is skipped.
+
+        With ``selection`` or ``under``, only the files of the tracks they select. With
+        ``clean``, the other files of the library folders (or of ``under``) that are
+        neither audio nor playlists go to the system trash.
+        """
+        try:
+            chosen = (
+                parse_path_pattern(pattern or DEFAULT_PATH_PATTERN)
+                if not isinstance(pattern, PathPattern)
+                else pattern
+            )
+        except PatternError as error:
+            raise PlanError(str(error)) from None
+        if problem := unsorted_problem(unsorted):
+            raise PlanError(problem)
+        revision = self.store.revision()
+        destination, warnings = destination_folder(self.store, to)
+        tracks, selected = self._selected(selection, under)
+        moved = plan_organize_moves(self.store, chosen, tracks, destination, unsorted=unsorted)
+        trash: list[TrashFile] = []
+        if clean:
+            home = [] if self.store.path is None else [self.store.path.parent]
+            trash = files_to_clean(
+                clean_roots(self.store, selected.under), skip=[*home, self.snapshots.root]
+            )
+            if trash:
+                warnings.append(
+                    "files moved to the system trash are not brought back by a snapshot"
+                    " restore; take them back from the system trash"
+                )
+        warnings.extend(_across_drives(moved.renames))
+        title = f"organize files{_scope(selected, len(tracks))} into {destination}"
+        title += f" as {chosen.text}" + (", cleaning other files" if clean else "")
+        return Plan(
+            target=RENAMES_TARGET,
+            title=title,
+            action=RenameAction(
+                renames=moved.renames,
+                base_revision=revision,
+                roots=tuple(self.store.library_folders()),
+                trash=tuple(trash),
+            ),
+            tracks=moved.changes,
+            warnings=(*warnings, *moved.warnings),
+        )
+
     def _selected(
         self, selection: query.Selection | None, under: str | os.PathLike[str] | None
     ) -> tuple[list[Track], query.Selection]:
@@ -708,10 +795,11 @@ class Engine:
             renames=[Rename(old=r.old, new=r.new) for r in action.renames],
         )
         done: list[FileRename] = []
+        created: list[Path] = []
         try:
             for rename in action.renames:
                 _check_rename(rename)  # again, right before renaming it
-                move_file(Path(rename.old), Path(rename.new))
+                created.extend(move_file(Path(rename.old), Path(rename.new)))
                 done.append(rename)
             self.store.apply_operations(
                 [RelocateTrack(r.track_id, r.new) for r in action.renames],
@@ -720,16 +808,24 @@ class Engine:
         except BaseException as error:
             # The library transaction was rolled back; only the files need their names back.
             restored = _rename_back(done)
+            remove_empty(created)
             if not isinstance(error, Exception):
                 raise
             raise ApplyFailedError(
                 plan.target, snapshot.id, restored=restored, cause=error
             ) from error
+        # Other files go only once the library is written; a file that cannot go stays.
+        warnings = [w for file in action.trash if (w := self._trash_file(file)) is not None]
+        left = [Path(r.old).parent for r in action.renames]
+        left += [Path(f.path).parent for f in action.trash]
+        _remove_emptied(left, action.roots)
         return ApplyResult(
             status="applied",
             snapshot=snapshot.id,
             operations_applied=len(action.renames),
             files_renamed=len(action.renames),
+            files_trashed=len(action.trash) - len(warnings),
+            warnings=tuple(warnings),
         )
 
     def _put_back(self, snapshot_id: str, target: str, paths: Sequence[str]) -> bool:
@@ -767,6 +863,22 @@ def _check_rename(rename: FileRename) -> None:
         raise StaleTargetError(f"{old} is no longer there")
     if not name_free(old, new):
         raise StaleTargetError(f"{new} was created since the plan was made")
+
+
+def _remove_emptied(folders: Iterable[Path], roots: Sequence[str]) -> None:
+    """Remove each of ``folders`` that is empty, and its parents while they are, inside
+    the library folder that holds it: never that library folder, never outside one."""
+    for start in sorted(set(folders), key=lambda f: len(f.parts), reverse=True):
+        folder = start
+        while True:
+            normalized = normalize_path(os.fspath(folder))
+            if not any(inside(normalized, root) and normalized != root for root in roots):
+                break
+            try:
+                folder.rmdir()
+            except OSError:
+                break  # not empty, or already gone with an earlier one
+            folder = folder.parent
 
 
 def _rename_back(done: Sequence[FileRename]) -> bool:
@@ -809,6 +921,37 @@ def _check_unchanged(path: Path, base_sha256: str | None) -> None:
         raise StaleTargetError(f"{path} was deleted since the plan was made") from None
     if current != base_sha256:
         raise StaleTargetError(f"{path} changed since the plan was made")
+
+
+def _across_drives(renames: Sequence[FileRename]) -> list[str]:
+    """A warning saying how much moves to another drive, where files are copied."""
+    count, size = 0, 0
+    for rename in renames:
+        old = Path(rename.old)
+        try:
+            stat = old.stat()
+        except OSError:
+            continue
+        if stat.st_dev != _device(Path(rename.new).parent):
+            count += 1
+            size += stat.st_size
+    if not count:
+        return []
+    files = "file" if count == 1 else "files"
+    return [
+        f"{count} {files} ({file_size(size)}) move to another drive: each is copied and"
+        " checked before the original is removed"
+    ]
+
+
+def _device(folder: Path) -> int | None:
+    """The device of ``folder``, or of its nearest existing parent."""
+    for candidate in (folder, *folder.parents):
+        try:
+            return candidate.stat().st_dev
+        except OSError:
+            continue
+    return None
 
 
 def _scope(selection: query.Selection, count: int) -> str:

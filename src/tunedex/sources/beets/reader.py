@@ -232,7 +232,7 @@ class BeetsReader:
         if "samplerate" in columns:
             values["sample_rate"] = _positive_int(row["samplerate"])
         if "added" in columns:
-            values["date_added"] = _date(row["added"])
+            values["date_added"] = _moment(row["added"])
         values["release_date"] = _release_date(row, columns)
         values["file_format"] = format_of_extension(stored)
 
@@ -306,10 +306,11 @@ def _positive_int(value: object) -> int | None:
     return value if isinstance(value, int) and value > 0 else None
 
 
-def _date(value: object) -> datetime.date | None:
+def _moment(value: object) -> datetime.datetime | None:
+    """beets' ``added``, a Unix time, to the second in UTC."""
     if not isinstance(value, int | float) or value <= 0:
         return None
-    return datetime.datetime.fromtimestamp(value, datetime.UTC).date()
+    return datetime.datetime.fromtimestamp(int(value), datetime.UTC)
 
 
 def _release_date(row: sqlite3.Row, columns: set[str]) -> datetime.date | None:

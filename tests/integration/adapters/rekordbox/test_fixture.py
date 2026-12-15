@@ -67,7 +67,7 @@ def test_tracks(result: tuple[Library, tuple[str, ...], dict[str, Track]]) -> No
         2,
         None,
     )
-    assert drift.date_added == datetime.date(2026, 8, 22)
+    assert drift.date_added == datetime.datetime(2026, 8, 22, tzinfo=datetime.UTC)
     assert drift.unmapped["rekordbox"]["Kind"] == "Archivo MP3"  # type: ignore[index]
 
     mos = by_id["90000002"]

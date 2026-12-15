@@ -2,7 +2,15 @@ import pytest
 
 from tunedex.model.key import Key, Mode
 from tunedex.model.track import Track
-from tunedex.renaming import DEFAULT_PATTERN, Missing, PatternError, parse_pattern, safe_name
+from tunedex.renaming import (
+    DEFAULT_PATH_PATTERN,
+    DEFAULT_PATTERN,
+    Missing,
+    PatternError,
+    parse_path_pattern,
+    parse_pattern,
+    safe_name,
+)
 
 TRACK = Track(path_origin="/music/dl/x.mp3", artist="Sam Paganini", title="Galaxy")
 
@@ -39,6 +47,13 @@ def test_formats_of_numbers_and_keys() -> None:
     assert name(track, pattern, ".flac") == "03 Bicep - Glue [2017] 128 1m.flac"
 
 
+def test_fallback() -> None:
+    track = Track(path_origin="/m/a.mp3", title="Glue")
+    pattern = "{artist|Unknown} - {title|x}"
+    assert name(track, pattern) == "Unknown - Glue.mp3"
+    assert name(TRACK, pattern) == "Sam Paganini - Galaxy.mp3"
+
+
 def test_missing_field() -> None:
     track = Track(path_origin="/m/a.mp3", title="Galaxy")
     assert parse_pattern(DEFAULT_PATTERN).format(track) == Missing("artist")
@@ -55,6 +70,9 @@ def test_missing_field() -> None:
         ("{{title}}", "nested"),
         ("no fields", "has no field"),
         ("{}", "exactly one field"),
+        ("{ (remixer remix)|x}", "fallback"),
+        ("{genre|}", "empty fallback"),
+        ("{name|x}", "unknown field 'name'"),
     ],
 )
 def test_bad_patterns(pattern: str, message: str) -> None:
@@ -107,3 +125,48 @@ def test_long_names_are_cut_to_255_bytes() -> None:
 
 def test_the_extension_is_kept() -> None:
     assert safe_name("Galaxy", ".MP3") == "Galaxy.MP3"
+
+
+# Patterns with folders (specs/file-organizing)
+
+
+def path(track: Track, pattern: str, extension: str = ".mp3") -> object:
+    return parse_path_pattern(pattern).format(track, extension)
+
+
+def test_path_segments() -> None:
+    track = Track(path_origin="/m/a.mp3", artist="Rødhåd", title="Target", genre="Techno")
+    assert path(track, "{genre}/{artist} - {title}") == ("Techno", "Rødhåd - Target.mp3")
+    assert path(track, "Music/{genre|Unsorted}/{title}") == ("Music", "Techno", "Target.mp3")
+    assert path(TRACK, DEFAULT_PATH_PATTERN) == ("Unsorted", "Sam Paganini - Galaxy.mp3")
+
+
+def test_slash_in_a_field() -> None:
+    track = Track(path_origin="/m/a.mp3", artist="AC/DC", title="T.N.T.")
+    assert path(track, "{artist}/{title}") == ("AC_DC", "T.N.T.mp3")
+
+
+def test_braces_keep_slashes() -> None:
+    track = Track(path_origin="/m/a.mp3", artist="A", title="B", remixer="C")
+    assert path(track, "{artist}/{title}{ / remixer}") == ("A", "B _ C.mp3")
+
+
+def test_empty_segment_and_missing_field() -> None:
+    track = Track(path_origin="/m/a.mp3", artist="...", title="B")
+    assert path(track, "{artist}/{title}") is None
+    assert path(Track(path_origin="/m/a.mp3", title="B"), "{artist}/{title}") == Missing("artist")
+
+
+@pytest.mark.parametrize(
+    ("pattern", "message"),
+    [
+        ("/{artist}", "empty folder name"),
+        ("{artist}/", "empty folder name"),
+        ("{genre}//{artist}", "empty folder name"),
+        ("Music/Sorted", "has no field"),
+        ("{genre}/{name}", "unknown field 'name'"),
+    ],
+)
+def test_bad_path_patterns(pattern: str, message: str) -> None:
+    with pytest.raises(PatternError, match=message):
+        parse_path_pattern(pattern)

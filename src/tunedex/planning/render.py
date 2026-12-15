@@ -16,6 +16,7 @@ from tunedex.planning.model import (
     ApplyResult,
     ExportAction,
     FieldConflict,
+    FolderChange,
     NodeChange,
     Plan,
     TrackChange,
@@ -75,15 +76,9 @@ def plan_lines(plan: Plan, *, limit: int = 20) -> list[Line]:
     if plan.folders:
         counts = Counter(f.change for f in plan.folders)
         parts = [f"{counts[k]} {k}" for k in ("added", "removed") if counts[k]]
+        parts += ["new main folder"] if counts["main"] else []
         lines.append(_line("Library folders: " + ", ".join(parts), "heading"))
-        lines.extend(
-            _bounded(
-                plan.folders,
-                limit,
-                lambda f: [_line(f"  {'+' if f.change == 'added' else '-'} {f.path}", f.change)],
-                "folders",
-            )
-        )
+        lines.extend(_bounded(plan.folders, limit, _folder_lines, "folders"))
     if plan.tags:
         snapshot = file_size(plan.snapshot_bytes)
         lines.append(
@@ -393,3 +388,10 @@ def apply_result_json(result: ApplyResult) -> dict[str, JSONValue]:
 
 def _sha256(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
+
+
+def _folder_lines(change: FolderChange) -> list[Line]:
+    if change.change == "main":
+        return [_line(f"  * {change.path} becomes the main folder", "updated")]
+    mark = "+" if change.change == "added" else "-"
+    return [_line(f"  {mark} {change.path}", change.change)]

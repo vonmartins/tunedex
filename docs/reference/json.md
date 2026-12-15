@@ -100,9 +100,9 @@ Conventions in every format:
 | `rebased` | integer | Tracks whose import base was updated without any field change (imports only). |
 | `playlists` | array of [playlist changes](#playlist-change) | Folders, playlists, crates and smartlists added, updated or removed. |
 | `untouched_playlists` | integer | Playlists in the target that the library does not have. They are left alone (exports only). |
-| `folders` | array | Library folders added or removed (`tunedex folders add` and `remove` only): `change` (`added` or `removed`) and `path`. |
+| `folders` | array | Library folders added, removed or made main (`tunedex folders` commands only): `change` (`added`, `removed` or `main`) and `path`. |
 | `files` | array of [file changes](#file-change) | Every file the apply would write (exports only). |
-| `trash` | array | Audio files the apply would move to the system trash (`dupes --merge`): `path` and `bytes`. |
+| `trash` | array | Files the apply would move to the system trash: duplicate audio files (`dupes --merge`), or files that are neither audio nor playlists (`organize --clean`). Each has `path` and `bytes`. |
 | `losses` | array of [losses](#loss) | What the target cannot keep. |
 | `warnings` | array of strings | Things to know before applying. |
 | `conflicts` | array of [conflicts](#conflict) | Fields edited in tunedex whose tag also changed in the file (scans). tunedex's value is kept. |
@@ -213,8 +213,8 @@ See [Timing offsets](../guides/timing.md).
 | `snapshot` | string or null | The snapshot taken before writing. |
 | `files_written` | integer | Files written to the target; for `write-tags`, the audio files whose tags were written. |
 | `operations_applied` | integer | Changes written to the library. |
-| `files_trashed` | integer | Audio files moved to the system trash. |
-| `files_renamed` | integer | Audio files renamed (`rename`). |
+| `files_trashed` | integer | Files moved to the system trash (`dupes --merge`, `organize --clean`). |
+| `files_renamed` | integer | Audio files renamed or moved (`rename`, `organize`). |
 | `warnings` | array of strings | Problems that did not stop the apply, such as a file that could not be trashed. |
 
 ## `tunedex-status`
@@ -313,8 +313,9 @@ The example is shortened: every [track](#track) field is always present. Over `t
 | `rating` | integer or null | 0 to 5. |
 | `color` | string or null | `#rrggbb`. |
 | `play_count` | integer or null | |
-| `date_added`, `date_modified`, `release_date` | string or null | Dates. |
-| `last_played` | string or null | Date and time. |
+| `date_added` | string or null | When the track entered the library, in UTC: `2026-12-12T18:04:31+00:00`. A scan gives the moment of the scan; an import keeps the source's time, or midnight of the day when the source has only a day (Rekordbox). |
+| `date_modified`, `release_date` | string or null | Days: `2026-12-12`. |
+| `last_played` | string or null | Date and time, in UTC. |
 | `duration_us` | integer or null | Length in microseconds. |
 | `bitrate`, `sample_rate` | integer or null | In kbit/s and Hz. |
 | `file_format` | string or null | `mp3`, `flac`, `wav`, `aiff`, `m4a`, ... |
@@ -454,8 +455,8 @@ Values are grouped as `--where` compares them, so `FIELD=VALUE` with a listed va
   "format": "tunedex-folders",
   "version": 1,
   "folders": [
-    {"path": "/home/ana/Music", "found": true},
-    {"path": "/media/usb/Music", "found": false}
+    {"path": "/home/ana/Music", "found": true, "main": true},
+    {"path": "/media/usb/Music", "found": false, "main": false}
   ]
 }
 ```
@@ -465,6 +466,7 @@ Values are grouped as `--where` compares them, so `FIELD=VALUE` with a listed va
 | `folders` | array | The library folders, in the order they were added. |
 | `folders[].path` | string | The folder, absolute, with `/` between its parts. |
 | `folders[].found` | boolean | Whether it is a folder on this computer now. A scan skips the ones not found and leaves their tracks as they are. |
+| `folders[].main` | boolean | Whether `tunedex organize` moves the files into this folder. When there are library folders, exactly one is main. |
 
 ## `tunedex-dupes`
 

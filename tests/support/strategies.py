@@ -30,7 +30,9 @@ colors = st.from_regex(r"\A#[0-9A-F]{6}\Z")
 keys = st.builds(Key, tonic=st.integers(0, 11), mode=st.sampled_from(Mode))
 dates = st.dates(min_value=datetime.date(1900, 1, 1), max_value=datetime.date(2100, 12, 31))
 datetimes = st.datetimes(
-    min_value=datetime.datetime(1900, 1, 1), max_value=datetime.datetime(2100, 12, 31)
+    min_value=datetime.datetime(1900, 1, 1),
+    max_value=datetime.datetime(2100, 12, 31),
+    timezones=st.just(datetime.UTC),
 )
 
 json_scalars = st.none() | st.booleans() | st.integers(-(2**53), 2**53) | text
@@ -100,7 +102,7 @@ def tracks(draw: st.DrawFn, path: str | None = None) -> Track:
         rating=draw(st.none() | st.integers(0, 5)),
         color=draw(st.none() | colors),
         play_count=draw(count),
-        date_added=draw(st.none() | dates),
+        date_added=draw(st.none() | datetimes),
         release_date=draw(st.none() | dates),
         last_played=draw(st.none() | datetimes),
         duration_us=draw(st.none() | microseconds),
@@ -172,7 +174,8 @@ def synthetic_library(track_count: int, seed: int = 0) -> Library:
                 key_original=None,
                 rating=rng.randrange(6),
                 duration_us=rng.randrange(120_000_000, 600_000_000),
-                date_added=datetime.date(2020, 1, 1) + datetime.timedelta(days=i % 2000),
+                date_added=datetime.datetime(2020, 1, 1, tzinfo=datetime.UTC)
+                + datetime.timedelta(days=i % 2000, seconds=i),
                 tags=tuple(rng.sample(["Vocals", "Peak", "Warmup", "Dark", "Groovy"], 2)),
                 cues=(
                     Cue(kind=CueKind.HOT, start_us=start, slot=0, name="Intro"),

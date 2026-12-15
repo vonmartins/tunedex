@@ -94,8 +94,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tunedex show` and the track documents include it. The library database moves to
   schema version 9, after a backup. The protocol is now version 1.6.0. See the
   [enrich guide](docs/guides/enrich.md#enrich-state).
+- `tunedex organize` moves every track's file into the main library folder, or `--to` a
+  folder, at a path from its tags, by default `{genre|Unsorted}/{artist} - {title}`. It
+  creates the folders it needs and removes the ones left empty inside the library
+  folders. Between drives a file is copied and checked by SHA-256 before the original
+  goes. With `--clean`, files of the library folders that are neither audio nor
+  playlists go to the system trash. The pattern can come from the `organize` section of
+  the rules file. Undo with a restore of the `renames` snapshot. `plan.organize` in
+  `tunedex rpc`. Protocol 1.10.0. See [organizing files](docs/guides/organize.md).
+- `organize` moves a track its pattern cannot name (a field with no value and no
+  fallback, or an empty name) to an `Unsorted` folder of the destination, under its file
+  name, instead of skipping it. `--unsorted NAME` or `unsorted` in the rules file's
+  `organize` section names the folder; `""` skips such tracks. `plan.organize` takes
+  `unsorted`. Protocol 1.12.0.
+- A main library folder: the first one added, or the one `tunedex folders main PATH`
+  chooses. `library.folders` gives `main`, and `plan.folders` takes `main`. The library
+  database moves to schema version 13, after a backup.
+- Fallbacks in patterns: `{genre|Unsorted}` writes `Unsorted` for a track with no genre,
+  in `rename` and `organize`.
 
 ### Changed
+
+- `date_added` keeps the moment a track entered the library, in UTC
+  (`2026-12-12T18:04:31+00:00`), not just the day, so sorting by it puts the last tracks
+  added first even within a day. A scan records the moment of the scan; Mixxx and beets
+  imports keep their time; Rekordbox, which only has a day, gives midnight UTC. Stored
+  days become midnight UTC, in the library and in import merge bases, so the next Mixxx
+  import takes Mixxx's time without a conflict. A day in `--where` and in rules, such as
+  `date_added>=2026-11-12`, compares by whole day, for `date_added` and `last_played`.
+  The library database moves to schema version 14, after a backup. Protocol 1.11.0.
 
 - **Breaking:** imported playlists are now tunedex's own. The first import from Mixxx
   or Rekordbox copies their playlists, crates and folders into a `Mixxx` or `Rekordbox`

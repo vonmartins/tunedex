@@ -491,3 +491,26 @@ def test_enrich_filter_and_sort(store: Store, tmp_path: Path) -> None:
     assert titles(select(store, where=[parse_where("enrich=rejected")])) == ["rejected"]
     assert titles(select(store, where=[parse_where("enrich=")])) == ["never"]
     assert titles(select(store, sort=Sort("enrich"))) == ["ambiguous", "rejected", "never"]
+
+
+def test_recently_added_within_one_day(store: Store, tmp_path: Path) -> None:
+    def at(hour: int) -> datetime.datetime:
+        return datetime.datetime(2026, 12, 12, hour, tzinfo=datetime.UTC)
+
+    store.replace_library(
+        Library.build(
+            [
+                Track(path_origin=str(tmp_path / "a.mp3"), title="morning", date_added=at(9)),
+                Track(path_origin=str(tmp_path / "b.mp3"), title="night", date_added=at(23)),
+                Track(path_origin=str(tmp_path / "c.mp3"), title="noon", date_added=at(12)),
+                Track(path_origin=str(tmp_path / "d.mp3"), title="before"),
+            ],
+            (),
+        )
+    )
+
+    newest = select(store, sort=Sort("date_added", descending=True))
+    that_day = select(store, where=[parse_where("date_added=2026-12-12")])
+
+    assert titles(newest) == ["night", "noon", "morning", "before"]
+    assert set(titles(that_day)) == {"morning", "night", "noon"}

@@ -148,7 +148,7 @@ def test_track_read(beets: BeetsDatabase) -> None:
         320,
         44100,
     )
-    assert track.date_added == datetime.date(2026, 2, 20)
+    assert track.date_added == datetime.datetime(2026, 2, 20, 12, 0, tzinfo=datetime.UTC)
     assert (track.year, track.release_date) == (2021, datetime.date(2021, 3, 5))
     assert (track.track_number, track.disc_number, track.file_format) == (4, 1, "mp3")
 

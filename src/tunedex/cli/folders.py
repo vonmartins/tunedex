@@ -8,6 +8,7 @@ import typer
 
 from tunedex import query
 from tunedex.cli import _console, _options, _paths
+from tunedex.cli._console import Line
 from tunedex.cli._flow import home_of, reported_errors, run
 from tunedex.query import documents
 
@@ -40,9 +41,12 @@ def folders(
     if not listed:
         _console.echo("No library folders. Add one with: tunedex folders add ~/Music")
         return
-    _console.echo_lines(
-        [(f.path, None) if f.found else (f"{f.path}  (not found)", "missing") for f in listed]
-    )
+    lines: list[Line] = []
+    for f in listed:
+        marks = [mark for mark, on in (("main", f.main), ("not found", not f.found)) if on]
+        text = f.path + (f"  ({', '.join(marks)})" if marks else "")
+        lines.append((text, None if f.found else "missing"))
+    _console.echo_lines(lines)
 
 
 @app.command("add")
@@ -81,3 +85,22 @@ def remove(
         ctx, lambda engine: engine.plan_folders(remove=chosen), apply=apply, yes=yes,
         as_json=as_json,
     )  # fmt: skip
+
+
+@app.command("main")
+def main(
+    ctx: typer.Context,
+    path: Annotated[
+        Path, typer.Argument(help="A library folder, listed or not yet.", show_default=False)
+    ],
+    apply: _options.Apply = False,
+    yes: _options.Yes = False,
+    as_json: _options.Json = False,
+    _no_color: _options.NoColor = False,
+) -> None:
+    """Make a library folder the main one, where tunedex organize moves the files.
+
+    Example: tunedex folders main /mnt/big/Music --apply
+    """
+    chosen = _paths.file(path)
+    run(ctx, lambda engine: engine.plan_folders(main=chosen), apply=apply, yes=yes, as_json=as_json)

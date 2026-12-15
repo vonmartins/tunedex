@@ -228,6 +228,13 @@ class RemoveLibraryFolder:
     path: str
 
 
+@dataclass(frozen=True, slots=True)
+class SetMainLibraryFolder:
+    """Make a listed music folder the main one, where ``tunedex organize`` moves files."""
+
+    path: str
+
+
 LibraryOperation: TypeAlias = (
     ScanOperation
     | ImportOperation
@@ -238,4 +245,5 @@ LibraryOperation: TypeAlias = (
     | ReplacePlaylists
     | AddLibraryFolder
     | RemoveLibraryFolder
+    | SetMainLibraryFolder
 )

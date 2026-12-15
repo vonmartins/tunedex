@@ -33,6 +33,7 @@ Commands that change something show a plan and write nothing unless --apply is g
 * `dupes`: Report tracks that are the same song, and...
 * `write-tags`: Write the library's tags into the audio...
 * `rename`: Rename the tracks' files from their tags,...
+* `organize`: Move the tracks' files into the main...
 * `rpc`: Serve the library to an app: JSON-RPC 2.0,...
 * `import`: Import tracks and playlists from another app.
 * `export`: Export the library to another format or app.
@@ -456,6 +457,46 @@ $ tunedex rename [OPTIONS]
 * `--json`: Print only a JSON document on stdout.
 * `--help`: Show this message and exit.
 
+## `tunedex organize`
+
+Move the tracks' files into the main library folder, at paths from their tags.
+
+Every track of the library moves, wherever its file is, unless the selection
+options choose some. Folders are created as needed, and the ones left empty inside
+the library folders are removed. Tracks the pattern cannot name go to the Unsorted
+folder of the destination. Nothing is ever overwritten. On one drive a move is
+a rename; to another drive the file is copied and checked before the original goes.
+The library follows; other apps that list the files keep the old paths.
+
+Example: tunedex organize --pattern "{genre|Unsorted}/{artist} - {title}"
+
+Example: tunedex organize --clean --apply
+
+**Usage**:
+
+```console
+$ tunedex organize [OPTIONS]
+```
+
+**Options**:
+
+* `--pattern <str>`: Path pattern, folders separated by /, such as '{genre|Unsorted}/{artist}/{artist} - {title}'. Default: the organize pattern of rules.yaml in the tunedex home, else '{genre|Unsorted}/{artist} - {title}'.
+* `--to <path>`: Folder to move the files into. Default: the main library folder (tunedex folders).
+* `--unsorted <str>`: Folder of the destination for the tracks the pattern cannot name (a field with no value and no fallback, or an empty name); they keep their file name. "" skips them instead. Default: the organize unsorted folder of rules.yaml in the tunedex home, else 'Unsorted'.
+* `--clean`: Also move to the system trash the files of the library folders that are neither audio nor playlists (.asd, images, .txt...). A snapshot restore does not bring them back.
+* `-t, --track <str>`: Only this track, by id or by the path of its file; repeatable.
+* `-w, --where <str>`: Only tracks where FIELD OP VALUE holds, such as bpm>=170 or title~remix. Operators: = != ~ !~ > >= < <=. Repeatable; all must hold.
+* `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
+* `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
+* `--under <path>`: Only the tracks under this folder.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak, or its id; repeatable.
+* `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
+* `--missing`: Only tracks whose file is not on this computer.
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
 ## `tunedex rpc`
 
 Serve the library to an app: JSON-RPC 2.0, one message per line on stdin and stdout.
@@ -738,6 +779,7 @@ $ tunedex folders [OPTIONS] COMMAND [ARGS]...
 
 * `add`: Add music folders.
 * `remove`: Remove library folders.
+* `main`: Make a library folder the main one, where...
 
 ### `tunedex folders add`
 
@@ -777,6 +819,29 @@ $ tunedex folders remove [OPTIONS] {paths}...
 **Arguments**:
 
 * `paths...`: Music folders.  [required]
+
+**Options**:
+
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex folders main`
+
+Make a library folder the main one, where tunedex organize moves the files.
+
+Example: tunedex folders main /mnt/big/Music --apply
+
+**Usage**:
+
+```console
+$ tunedex folders main [OPTIONS] {path}
+```
+
+**Arguments**:
+
+* `path`: A library folder, listed or not yet.  [required]
 
 **Options**:
 

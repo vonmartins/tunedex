@@ -287,11 +287,7 @@ class MixxxWriter:
             "mixxx_deleted": 0,
             "header_parsed": 1,
             "source_synchronized_ms": synchronized,
-            "datetime_added": _added(
-                datetime.datetime.combine(track.date_added, datetime.time(), datetime.UTC)
-                if track.date_added
-                else self.now
-            ),
+            "datetime_added": _added(track.date_added or self.now),
             "channels": 2,
             "duration": _seconds(track.duration_us) or 0,
             "bitrate": track.bitrate or 0,

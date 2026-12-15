@@ -2,7 +2,7 @@
 
 The methods and notifications of
 [`tunedex rpc`](../guides/from-another-program.md#with-tunedex-rpc),
-protocol version **1.9.0**. This page is generated from the JSON Schemas
+protocol version **1.12.0**. This page is generated from the JSON Schemas
 that ship with tunedex; `rpc.schema` returns the same schemas. Every request may also
 fail with the protocol's own errors: parse error, invalid request, method not found,
 invalid params, handshake required and internal error (see
@@ -647,6 +647,39 @@ A `planned` (see [Shared types](#shared-types)).
 {"jsonrpc": "2.0", "id": 1, "method": "plan.rename", "params": {"pattern": "{artist} - {title}"}}
 ```
 
+### `plan.organize`
+
+Plan moving the tracks' files into one folder at paths from their tags (tunedex organize); with no filter, of every track.
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `pattern` | string | no | A path pattern, folders separated by /. Default: the rules file's, else "{genre|Unsorted}/{artist} - {title}". |
+| `to` | string | no | The folder to move the files into. Default: the main library folder. |
+| `unsorted` | string | no | The folder of the destination for the tracks the pattern cannot name (a field with no value and no fallback, or an empty name); they keep their file name. "" skips them instead. Default: the rules file's, else "Unsorted". |
+| `clean` | boolean | no | Also trash the files of the library folders that are neither audio nor playlists. A restore does not bring them back. Default: false. |
+| `tracks` | array of string | no | Only these tracks, by id or by the path of the file. Not empty. |
+| `where` | array of string | no | Where expressions that must all hold, such as "bpm>=125". |
+| `any` | array of string | no | Where expressions of which at least one must hold, such as "artist=". |
+| `search` | string | no | Words that must each be in the title, artist, album, remixer, label, comment or file name, ignoring case and accents. |
+| `under` | string | no | Only tracks under this folder. |
+| `playlists` | array of string | no | Only tracks of these playlists or folders, by path such as "Sets/Friday". |
+| `sources` | array of string | no | Only tracks linked to these sources, by name such as "mixxx-1a2b3c4d5e6f" or by kind such as "mixxx". |
+| `missing` | boolean | no | Only tracks whose file is not on this computer. |
+
+**Result**
+
+A `planned` (see [Shared types](#shared-types)).
+
+**Errors:** operation failed (`-32001`) with the codes of the matching command, such as `not_found`; cancelled (`-32800`).
+
+**Example**
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "plan.organize", "params": {"pattern": "{genre|Unsorted}/{artist} - {title}", "clean": true}}
+```
+
 ### `plan.edit`
 
 Plan editing the selected tracks by hand (tunedex edit): the same values on every track. Needs at least one filter, and changes only the library.
@@ -727,7 +760,7 @@ A `planned` (see [Shared types](#shared-types)).
 
 ### `plan.folders`
 
-Plan adding and removing library folders. Give at least one folder.
+Plan adding and removing library folders, and choosing the main one. Give at least one folder.
 
 **Parameters**
 
@@ -735,6 +768,7 @@ Plan adding and removing library folders. Give at least one folder.
 |---|---|---|---|
 | `add` | array of string | no | Folders to add; one holding library folders replaces them. |
 | `remove` | array of string | no | Library folders to remove. Their tracks stay. |
+| `main` | string | no | The library folder to make main, listed or added in this plan. |
 
 **Result**
 

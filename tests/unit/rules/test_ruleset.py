@@ -9,6 +9,9 @@ import yaml
 
 from tunedex.model.key import Key, Mode
 from tunedex.model.track import Track
+from tunedex.planning.errors import PlanError
+from tunedex.planning.organizing import chosen_pattern, chosen_unsorted
+from tunedex.renaming import DEFAULT_PATH_PATTERN, DEFAULT_UNSORTED
 from tunedex.rules import RuleError
 from tunedex.rules.ruleset import defaults, load, parse
 from tunedex.rules.runner import run
@@ -262,3 +265,53 @@ def test_rename_pattern() -> None:
     assert ruleset.rename.fields == ("artist", "title", "year")
     assert ruleset.only(["remove_urls"]).rename == ruleset.rename
     assert parse(yaml.safe_load("fixes: {}")).rename is None
+
+
+def test_organize_pattern() -> None:
+    ruleset = parse(
+        yaml.safe_load("organize: {pattern: '{artist}/{album}/{track_number} {title}'}")
+    )
+    assert ruleset.organize is not None
+    assert ruleset.organize.text == "{artist}/{album}/{track_number} {title}"
+    assert ruleset.only(["remove_urls"]).organize == ruleset.organize
+    with pytest.raises(RuleError, match="organize: pattern"):
+        parse(yaml.safe_load("organize: {pattern: '{genre}//{title}'}"))
+    with pytest.raises(RuleError, match="organize: expected a mapping"):
+        parse(yaml.safe_load("organize: '{genre}/{title}'"))
+
+
+def test_organize_pattern_order(tmp_path: Path) -> None:
+    rules = tmp_path / "rules.yaml"
+
+    assert chosen_pattern(None, rules).text == DEFAULT_PATH_PATTERN
+    rules.write_text("organize: {pattern: '{artist}/{title}'}\n", encoding="utf-8")
+    assert chosen_pattern(None, rules).text == "{artist}/{title}"
+    assert chosen_pattern("{genre}/{title}", rules).text == "{genre}/{title}"
+    with pytest.raises(PlanError, match="unknown field"):
+        chosen_pattern("{nope}/{title}", rules)
+
+
+def test_organize_unsorted() -> None:
+    ruleset = parse(yaml.safe_load("organize: {unsorted: Inbox}"))
+    assert ruleset.organize is None
+    assert ruleset.unsorted == "Inbox"
+    assert ruleset.only(["remove_urls"]).unsorted == "Inbox"
+    assert parse(yaml.safe_load("organize: {unsorted: ''}")).unsorted == ""
+    with pytest.raises(RuleError, match="organize: unsorted 'a/b': not a valid folder name"):
+        parse(yaml.safe_load("organize: {unsorted: a/b}"))
+    with pytest.raises(RuleError, match="organize: expected a mapping"):
+        parse(yaml.safe_load("organize: {unsorted: 3}"))
+    with pytest.raises(RuleError, match="organize: expected a mapping"):
+        parse(yaml.safe_load("organize: {folder: x}"))
+
+
+def test_organize_unsorted_order(tmp_path: Path) -> None:
+    rules = tmp_path / "rules.yaml"
+
+    assert chosen_unsorted(None, rules) == DEFAULT_UNSORTED
+    rules.write_text("organize: {unsorted: Inbox}\n", encoding="utf-8")
+    assert chosen_unsorted(None, rules) == "Inbox"
+    assert chosen_unsorted("", rules) == ""
+    assert chosen_unsorted("Later", rules) == "Later"
+    with pytest.raises(PlanError, match="not a valid folder name"):
+        chosen_unsorted("..", rules)

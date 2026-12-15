@@ -553,11 +553,16 @@ class LibraryFolder:
 
     path: str
     found: bool
+    main: bool = False
+    """Whether ``tunedex organize`` moves the files into this folder."""
 
 
 def library_folders(store: Store) -> list[LibraryFolder]:
     """The library folders, in the order they were added."""
-    return [LibraryFolder(path, Path(path).is_dir()) for path in store.library_folders()]
+    main = store.main_library_folder()
+    return [
+        LibraryFolder(path, Path(path).is_dir(), path == main) for path in store.library_folders()
+    ]
 
 
 # Field values

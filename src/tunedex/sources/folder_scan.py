@@ -242,7 +242,7 @@ class _Scan:
         track = self._build(
             lambda v: Track(
                 path_origin=os.fspath(found.path),
-                date_added=self.now.date(),
+                date_added=self.now.astimezone(datetime.UTC).replace(microsecond=0),
                 date_modified=modified,
                 **v,
             ),

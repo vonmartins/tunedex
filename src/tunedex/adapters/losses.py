@@ -15,6 +15,7 @@ from tunedex.model.track import DATE_FIELDS, INT_FIELDS, TEXT_FIELDS, Track
 TRACK_FIELDS: tuple[str, ...] = (
     *TEXT_FIELDS,
     *INT_FIELDS,
+    "date_added",
     *DATE_FIELDS,
     "bpm",
     "key",

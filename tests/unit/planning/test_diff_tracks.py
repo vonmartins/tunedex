@@ -27,11 +27,13 @@ def test_changed_scalar_fields() -> None:
 
 def test_keys_and_dates_are_model_values() -> None:
     a_minor = Key(tonic=9, mode=Mode.MINOR)
-    after = dataclasses.replace(BASE, key=a_minor, date_added=datetime.date(2026, 1, 2))
+    after = dataclasses.replace(
+        BASE, key=a_minor, date_added=datetime.datetime(2026, 1, 2, 18, 4, tzinfo=datetime.UTC)
+    )
 
     assert set(diff_tracks(BASE, after)) == {
         FieldChange("key", None, a_minor),
-        FieldChange("date_added", None, datetime.date(2026, 1, 2)),
+        FieldChange("date_added", None, datetime.datetime(2026, 1, 2, 18, 4, tzinfo=datetime.UTC)),
     }
 
 

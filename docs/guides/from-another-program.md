@@ -110,7 +110,7 @@ The first request for a track decodes it, about a second for a 6-minute track, s
 
 ### Planning, confirming and applying
 
-Each operation of the command line has a `plan.*` method that writes nothing and keeps the plan: `plan.scan`, `plan.import`, `plan.fix`, `plan.merge`, `plan.relocate`, `plan.enrich`, `plan.export`, `plan.write_tags`, `plan.rename`, `plan.shift` and `plan.edit`. Its result is a `plan_id` and the plan as a [`tunedex-plan`](../reference/json.md#tunedex-plan) document, to show to the user:
+Each operation of the command line has a `plan.*` method that writes nothing and keeps the plan: `plan.scan`, `plan.import`, `plan.fix`, `plan.merge`, `plan.relocate`, `plan.enrich`, `plan.export`, `plan.write_tags`, `plan.rename`, `plan.organize`, `plan.folders`, `plan.playlists`, `plan.shift` and `plan.edit`. Its result is a `plan_id` and the plan as a [`tunedex-plan`](../reference/json.md#tunedex-plan) document, to show to the user:
 
 ```json
 {"jsonrpc": "2.0", "id": 3, "method": "plan.scan", "params": {"folder": "/home/me/Music"}}
@@ -122,7 +122,7 @@ When the user accepts, apply the plan by its id. `confirm` must be `true`:
 {"jsonrpc": "2.0", "id": 4, "method": "plan.apply", "params": {"plan_id": "9f3b2c1d0e4a5b6c", "confirm": true}}
 ```
 
-`plan.fix`, `plan.enrich`, `plan.write_tags`, `plan.rename`, `plan.shift` and `plan.edit` take the filters of `library.tracks`, all of which must hold: `tracks` (ids or file paths), `where`, `any`, `search`, `under`, `playlists`, `sources` and `missing`. Send the ids of the rows the user selected, or the open view's filters to act on all of it. With no filter, a plan covers every track, except `plan.edit`, which needs one. `plan.edit` sets the same values on every selected track, and adds and removes tags; `null` clears a field:
+`plan.fix`, `plan.enrich`, `plan.write_tags`, `plan.rename`, `plan.organize`, `plan.shift` and `plan.edit` take the filters of `library.tracks`, all of which must hold: `tracks` (ids or file paths), `where`, `any`, `search`, `under`, `playlists`, `sources` and `missing`. Send the ids of the rows the user selected, or the open view's filters to act on all of it. With no filter, a plan covers every track, except `plan.edit`, which needs one. `plan.edit` sets the same values on every selected track, and adds and removes tags; `null` clears a field:
 
 ```json
 {"jsonrpc": "2.0", "id": 5, "method": "plan.edit", "params": {"tracks": ["5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"], "set": {"genre": "Techno", "comment": null}, "add_tags": ["peak"]}}

@@ -48,6 +48,7 @@ EXAMPLES: dict[str, dict[str, Any]] = {
     "plan.export": {"target": "mixxx", "modified_only": True},
     "plan.write_tags": {"tracks": ["5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"]},
     "plan.rename": {"pattern": "{artist} - {title}"},
+    "plan.organize": {"pattern": "{genre|Unsorted}/{artist} - {title}", "clean": True},
     "plan.edit": {
         "tracks": ["5f0c7a52-5d1e-4c11-9a5e-0b7b0e8f3d21"],
         "set": {"genre": "Techno", "year": 2024, "comment": None},

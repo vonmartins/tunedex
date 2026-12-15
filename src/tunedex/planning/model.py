@@ -59,7 +59,7 @@ class TrashFile:
 class FolderChange:
     """A library folder added to or removed from the list of music folders."""
 
-    change: Literal["added", "removed"]
+    change: Literal["added", "removed", "main"]
     path: str
 
 
@@ -154,6 +154,10 @@ class FileRename:
 class RenameAction:
     renames: tuple[FileRename, ...]
     base_revision: int
+    roots: tuple[str, ...] = ()
+    """Library folders: folders the moves leave empty are removed below these only."""
+    trash: tuple[TrashFile, ...] = ()
+    """Other files moved to the system trash once the library is written."""
 
 
 Action = LibraryAction | ExportAction | TagWriteAction | RenameAction
@@ -199,7 +203,7 @@ class Plan:
 
     @property
     def trash(self) -> tuple[TrashFile, ...]:
-        if isinstance(self.action, LibraryAction):
+        if isinstance(self.action, LibraryAction | RenameAction):
             return self.action.trash
         return ()
 
@@ -220,7 +224,7 @@ class Plan:
             case TagWriteAction():
                 return not self.action.files
             case RenameAction():
-                return not self.action.renames
+                return not self.action.renames and not self.action.trash
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

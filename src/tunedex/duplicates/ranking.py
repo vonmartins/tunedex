@@ -1,6 +1,6 @@
 """Which track of a group to keep, and why."""
 
-import datetime
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -46,8 +46,8 @@ def rank(tracks: Sequence[Track], facts: Mapping[TrackId, Facts]) -> Ranked:
     return Ranked(tracks=tuple(ordered), reason=reason)
 
 
-def _key(track: Track, facts: Facts) -> tuple[bool, bool, int, int, bool, int, int, str]:
-    added = track.date_added or datetime.date.max
+def _key(track: Track, facts: Facts) -> tuple[bool, bool, int, int, bool, int, float, str]:
+    added = math.inf if track.date_added is None else track.date_added.timestamp()
     return (
         not facts.present,
         (track.file_format or "").lower() not in LOSSLESS,
@@ -55,6 +55,6 @@ def _key(track: Track, facts: Facts) -> tuple[bool, bool, int, int, bool, int, i
         -len(track.cues),
         track.beatgrid is None,
         -facts.playlists,
-        added.toordinal(),
+        added,
         track.path,
     )

@@ -53,14 +53,14 @@ def test_combined_fields() -> None:
     kept = Track(
         path_origin="/m/a.flac",
         rating=3,
-        date_added=datetime.date(2024, 5, 1),
+        date_added=datetime.datetime(2024, 5, 1, tzinfo=datetime.UTC),
         last_played=datetime.datetime(2025, 1, 1, tzinfo=datetime.UTC),
         tags=("warmup",),
     )
     other = Track(
         path_origin="/m/b.mp3",
         rating=5,
-        date_added=datetime.date(2019, 3, 2),
+        date_added=datetime.datetime(2019, 3, 2, 9, 30, tzinfo=datetime.UTC),
         last_played=datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC),
         tags=("peak", "warmup"),
     )
@@ -68,7 +68,7 @@ def test_combined_fields() -> None:
     merged = merge(kept, [other])
 
     assert merged.rating == 5
-    assert merged.date_added == datetime.date(2019, 3, 2)
+    assert merged.date_added == datetime.datetime(2019, 3, 2, 9, 30, tzinfo=datetime.UTC)
     assert merged.last_played == other.last_played
     assert merged.tags == ("warmup", "peak")
 

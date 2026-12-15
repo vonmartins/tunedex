@@ -68,7 +68,7 @@ def test_first_scan_adds_every_file(store: Store, music: Path) -> None:
         "House",
         "mp3",
     )
-    assert added.date_added == NOW.date()
+    assert added.date_added == NOW
     expected_modified = datetime.datetime.fromtimestamp(
         (music / "a.mp3").stat().st_mtime, datetime.UTC
     ).date()
@@ -288,3 +288,13 @@ def test_names_in_two_unicode_forms_apply(store: Store, tmp_path: Path) -> None:
     assert kinds(plan) == ["AddTrack"]
     assert len(store.list_tracks()) == 1
     assert any("Unicode form" in w for w in plan.warnings)
+
+
+def test_date_added_is_the_moment_to_the_second(store: Store, music: Path) -> None:
+    moment = datetime.datetime(2026, 12, 12, 19, 4, 31, 987654, tzinfo=datetime.timezone(
+        datetime.timedelta(hours=1)))  # fmt: skip
+
+    plan = scan_folder(store, music, clock=lambda: moment)
+
+    added = {op.track.date_added for op in plan.operations if isinstance(op, AddTrack)}
+    assert added == {datetime.datetime(2026, 12, 12, 18, 4, 31, tzinfo=datetime.UTC)}
