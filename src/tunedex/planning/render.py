@@ -196,6 +196,8 @@ def _node_lines(change: NodeChange) -> list[Line]:
         details.append("reordered")
     if change.renamed_from is not None:
         details.append(f"renamed from {show_path(change.renamed_from)}")
+    if change.moved:
+        details.append("moved among its neighbours")
     return [_line(f"  ~ {path} ({change.kind}): {', '.join(details) or 'changed'}", "updated")]
 
 
@@ -336,6 +338,7 @@ def _node_json(change: NodeChange) -> dict[str, JSONValue]:
         "entries_removed": list(change.entries_removed),
         "reordered": change.reordered,
         "renamed_from": None if change.renamed_from is None else list(change.renamed_from),
+        "moved": change.moved,
     }
 
 

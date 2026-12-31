@@ -10,7 +10,7 @@ from typing import Annotated
 
 import typer
 
-from tunedex.cli import _console, export, folders, imports, snapshot
+from tunedex.cli import _console, export, imports, library, snapshot, tree
 from tunedex.cli.browse import list_tracks, playlists, show, values
 from tunedex.cli.dupes import dupes
 from tunedex.cli.edit import edit
@@ -24,11 +24,13 @@ from tunedex.cli.scan import scan
 from tunedex.cli.shift import CONTEXT as SHIFT_CONTEXT
 from tunedex.cli.shift import shift
 from tunedex.cli.status import status
+from tunedex.cli.waveforms import waveforms
 from tunedex.cli.write_tags import write_tags
 from tunedex.home import Home, resolve_home
 
-LIBRARY, TAGS, APPS, SAFETY, CLIENTS = (
+LIBRARY, PLAYLISTS, TAGS, APPS, SAFETY, CLIENTS = (
     "Library",
+    "Playlists",
     "Change tags",
     "Other apps",
     "Safety",
@@ -50,10 +52,14 @@ app.command(rich_help_panel=LIBRARY)(status)
 app.command("list", rich_help_panel=LIBRARY)(list_tracks)
 app.command(rich_help_panel=LIBRARY)(values)
 app.command(rich_help_panel=LIBRARY)(show)
-app.command(rich_help_panel=LIBRARY)(playlists)
 app.command(rich_help_panel=LIBRARY)(scan)
 app.command(rich_help_panel=LIBRARY)(relocate)
 app.command(rich_help_panel=LIBRARY, context_settings=SHIFT_CONTEXT)(shift)
+app.command(rich_help_panel=PLAYLISTS)(playlists)
+app.add_typer(tree.playlist_app, name="playlist", rich_help_panel=PLAYLISTS)
+app.add_typer(tree.crate_app, name="crate", rich_help_panel=PLAYLISTS)
+app.add_typer(tree.smartlist_app, name="smartlist", rich_help_panel=PLAYLISTS)
+app.add_typer(tree.folder_app, name="folder", rich_help_panel=PLAYLISTS)
 app.command(rich_help_panel=TAGS)(edit)
 app.command(rich_help_panel=TAGS)(fix)
 app.command(rich_help_panel=TAGS)(enrich)
@@ -64,8 +70,9 @@ app.command(rich_help_panel=TAGS)(organize)
 app.add_typer(imports.app, name="import", rich_help_panel=APPS)
 app.add_typer(export.app, name="export", rich_help_panel=APPS)
 app.add_typer(snapshot.app, name="snapshot", rich_help_panel=SAFETY)
-app.add_typer(folders.app, name="folders", rich_help_panel=LIBRARY)
+app.add_typer(library.app, name="library", rich_help_panel=LIBRARY)
 app.command(rich_help_panel=CLIENTS)(rpc)
+app.command(rich_help_panel=CLIENTS)(waveforms)
 
 
 def _version_callback(value: bool) -> None:

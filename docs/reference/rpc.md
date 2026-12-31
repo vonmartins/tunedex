@@ -2,7 +2,7 @@
 
 The methods and notifications of
 [`tunedex rpc`](../guides/from-another-program.md#with-tunedex-rpc),
-protocol version **1.12.0**. This page is generated from the JSON Schemas
+protocol version **1.13.0**. This page is generated from the JSON Schemas
 that ship with tunedex; `rpc.schema` returns the same schemas. Every request may also
 fail with the protocol's own errors: parse error, invalid request, method not found,
 invalid params, handshake required and internal error (see

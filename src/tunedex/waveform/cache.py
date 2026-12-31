@@ -64,6 +64,15 @@ class WaveformCache:
         per_second = DETAIL_BINS_PER_SECOND if kind == "detail" else None
         return CachedWaveform(path, bins, per_second, duration_us)
 
+    def cached(self, audio: str | os.PathLike[str], kind: str) -> bool:
+        """Whether the ``kind`` waveform of the file at ``audio`` is cached as it is now."""
+        try:
+            stat = Path(audio).stat()
+        except OSError:
+            return False
+        key = _key(os.fspath(audio), stat.st_size, stat.st_mtime_ns)
+        return self._duration(key) is not None and (self.folder / f"{key}.{kind}").is_file()
+
     def _duration(self, key: str) -> int | None:
         try:
             data = json.loads((self.folder / f"{key}.json").read_text(encoding="utf-8"))

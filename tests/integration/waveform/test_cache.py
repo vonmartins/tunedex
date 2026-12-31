@@ -131,3 +131,15 @@ def test_unreadable_file_has_no_waveform_and_writes_nothing(tmp_path: Path) -> N
 def test_unknown_kind_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="kind"):
         WaveformCache(tmp_path / "waves").waveform(tmp_path / "a.wav", "spectrum")
+
+
+def test_cached_tells_before_and_after(tmp_path: Path) -> None:
+    track = _sine(tmp_path / "a.wav")
+    waves = WaveformCache(tmp_path / "waves")
+
+    before = waves.cached(track, "overview")
+    waves.waveform(track, "overview")
+
+    assert not before
+    assert waves.cached(track, "overview") and waves.cached(track, "detail")
+    assert not waves.cached(tmp_path / "none.wav", "overview")

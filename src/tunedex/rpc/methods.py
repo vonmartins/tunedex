@@ -13,8 +13,7 @@ from tunedex import query, waveform
 from tunedex.adapters.contract import Adapter
 from tunedex.adapters.m3u import M3UAdapter
 from tunedex.adapters.mixxx import MixxxAdapter
-from tunedex.adapters.mixxx.location import default_mixxx_location, mixxx_database
-from tunedex.adapters.mixxx.reader import database_path
+from tunedex.adapters.mixxx.location import mixxx_database
 from tunedex.adapters.rekordbox import RekordboxAdapter
 from tunedex.artwork import ArtworkCache
 from tunedex.enrich.cache import Cache
@@ -45,6 +44,7 @@ from tunedex.planning.playlists import (
 )
 from tunedex.planning.render import apply_result_json
 from tunedex.query import documents
+from tunedex.query.locations import app_locations
 from tunedex.renaming import DEFAULT_PATTERN, Pattern, PatternError, parse_pattern
 from tunedex.rpc.plans import PlanRegistry, RestorePlan
 from tunedex.rpc.protocol import failure
@@ -54,7 +54,6 @@ from tunedex.snapshots import documents as snapshot_documents
 from tunedex.sources.beets import BeetsSource
 from tunedex.sources.beets.location import (
     beets_library,
-    default_beets_library,
     default_music_dir,
 )
 from tunedex.store import NotFoundError, Store, StoreError
@@ -275,26 +274,7 @@ def library_dupes(reader: Reader, params: Params) -> JSONValue:
 
 
 def library_locations(reader: Reader, params: Params) -> JSONValue:
-    mixxx = database_path(default_mixxx_location())
-    beets = default_beets_library()
-    listed: list[JSONValue] = [
-        _location("mixxx", mixxx, mixxx, found=MixxxAdapter().detect(mixxx).matches),
-        _location("rekordbox", None, None, found=False),
-        _location("beets", beets, None, found=BeetsSource().detect(beets).matches),
-        _location("m3u", None, None, found=False),
-    ]
-    return {"locations": listed}
-
-
-def _location(
-    name: str, read: Path | None, written: Path | None, *, found: bool
-) -> dict[str, JSONValue]:
-    """Where plans of the app ``name`` read and write when no location is given."""
-
-    def shown(path: Path | None) -> str | None:
-        return None if path is None else normalize_path(str(path.absolute()))
-
-    return {"name": name, "import": shown(read), "export": shown(written), "found": found}
+    return documents.locations_document(app_locations())
 
 
 def library_snapshots(reader: Reader, params: Params) -> JSONValue:

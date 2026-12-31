@@ -8,7 +8,7 @@ from support.audio import tagged_copy
 from support.mixxx import MixxxDatabase
 from support.rpc import Client
 from tunedex.model.paths import normalize_path
-from tunedex.rpc import methods
+from tunedex.query import locations
 
 
 def scanned(client: Client, folder: Path) -> None:
@@ -48,8 +48,8 @@ def test_default_locations(client: Client, tmp_path: Path, monkeypatch: pytest.M
     mixxx = tmp_path / "mixxx"
     MixxxDatabase(mixxx / "mixxxdb.sqlite").close()
     beets = tmp_path / "beets" / "library.db"
-    monkeypatch.setattr(methods, "default_mixxx_location", lambda: mixxx)
-    monkeypatch.setattr(methods, "default_beets_library", lambda: beets)
+    monkeypatch.setattr(locations, "default_mixxx_location", lambda: mixxx)
+    monkeypatch.setattr(locations, "default_beets_library", lambda: beets)
 
     found = {entry["name"]: entry for entry in client.call("library.locations")["locations"]}
 

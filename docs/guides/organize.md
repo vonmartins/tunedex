@@ -3,7 +3,7 @@
 `organize` moves every track's file into one folder, at a path built from its tags: `~/Downloads/new/x.mp3` becomes `~/Music/Techno/Rødhåd - Target.mp3`.
 
 ```sh
-tunedex folders main ~/Music                     # where organize moves files to
+tunedex library main ~/Music                     # where organize moves files to
 tunedex organize                                 # show where each file would go
 tunedex organize --apply
 tunedex organize --pattern "{genre|Unsorted}/{artist}/{artist} - {title}"
@@ -15,7 +15,7 @@ The plan shows each old and new path. Nothing moves until `--apply`.
 
 ## Where files go
 
-Files go into the **main library folder**. The first [library folder](scan.md#library-folders) you add is the main one; choose another with `tunedex folders main PATH`. `tunedex folders` marks it `(main)`.
+Files go into the **main library folder**. The first [library folder](scan.md#library-folders) you add is the main one; choose another with `tunedex library main PATH`. `tunedex library` marks it `(main)`.
 
 `--to FOLDER` moves the files somewhere else for one run, without changing the main folder. A folder that is not a library folder gets a warning: the next `scan` with no folder does not look there.
 

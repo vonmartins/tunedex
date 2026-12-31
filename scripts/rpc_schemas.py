@@ -320,6 +320,10 @@ def _plan() -> Schema:
                         "entries_removed": array(STRING),
                         "reordered": BOOLEAN,
                         "renamed_from": nullable(array(STRING)),
+                        "moved": described(
+                            BOOLEAN,
+                            "Placed elsewhere among the nodes of the same folder, or of the top.",
+                        ),
                     }
                 )
             ),

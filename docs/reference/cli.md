@@ -23,10 +23,10 @@ Commands that change something show a plan and write nothing unless --apply is g
 * `list`: List the library's tracks, one per line,...
 * `values`: List the values a field takes among the...
 * `show`: Show everything tunedex knows about one...
-* `playlists`: Show the playlist tree, with the number of...
 * `scan`: Add, update, move and mark missing the...
 * `relocate`: Find, under a folder, the files of the...
 * `shift`: Move the cues, loops and beat grid of the...
+* `playlists`: Show the playlist tree, with the number of...
 * `edit`: Set fields and tags of the chosen tracks...
 * `fix`: Clean the tags of the library's tracks...
 * `enrich`: Fill in tags from MusicBrainz for the...
@@ -35,14 +35,20 @@ Commands that change something show a plan and write nothing unless --apply is g
 * `rename`: Rename the tracks' files from their tags,...
 * `organize`: Move the tracks' files into the main...
 * `rpc`: Serve the library to an app: JSON-RPC 2.0,...
+* `waveforms`: Make and cache the waveforms of the...
+* `playlist`: Create and edit playlists: ordered lists...
+* `crate`: Create and edit crates: sets of tracks,...
+* `smartlist`: Create and edit smartlists: the tracks...
+* `folder`: Create and edit the folders of the...
 * `import`: Import tracks and playlists from another app.
 * `export`: Export the library to another format or app.
 * `snapshot`: List and restore snapshots.
-* `folders`: Without a command, list the library...
+* `library`: Without a command, list the library...
 
 ## `tunedex status`
 
-Show a summary of the library: tracks, playlists, sources, snapshots, duplicates.
+Show a summary of the library: tracks, playlists, sources, snapshots, duplicates,
+and the Mixxx and beets libraries found in their default places.
 
 Example: tunedex status
 
@@ -83,6 +89,8 @@ $ tunedex list [OPTIONS]
 * `--missing`: Only tracks whose file is not on this computer.
 * `--sort <str>`: Order by this field, as in --where, or by position in the one --playlist.
 * `--descending`: With --sort: largest or last first.
+* `--offset <int range>`: Skip this many tracks of the result first.  [default: 0; x>=0]
+* `--limit <int range>`: List at most this many tracks.  [x>=1]
 * `--json`: Print only a JSON document on stdout.
 * `--help`: Show this message and exit.
 
@@ -127,6 +135,8 @@ Its tags, cues, loops, beat grid, playlists and the apps it was imported from.
 
 Example: tunedex show ~/Music/techno/a.flac
 
+Example: tunedex show ~/Music/techno/a.flac --artwork cover.jpg
+
 **Usage**:
 
 ```console
@@ -139,23 +149,7 @@ $ tunedex show [OPTIONS] {TRACK}
 
 **Options**:
 
-* `--json`: Print only a JSON document on stdout.
-* `--help`: Show this message and exit.
-
-## `tunedex playlists`
-
-Show the playlist tree, with the number of tracks of each playlist.
-
-Example: tunedex playlists
-
-**Usage**:
-
-```console
-$ tunedex playlists [OPTIONS]
-```
-
-**Options**:
-
+* `--artwork <path>`: Also save the track's cover, as embedded in its file, to this new file.
 * `--json`: Print only a JSON document on stdout.
 * `--help`: Show this message and exit.
 
@@ -177,7 +171,7 @@ $ tunedex scan [OPTIONS] [folder]
 
 **Arguments**:
 
-* `folder`: Music folder to scan. Default: every library folder (tunedex folders).
+* `folder`: Music folder to scan. Default: every library folder (tunedex library).
 
 **Options**:
 
@@ -243,6 +237,23 @@ $ tunedex shift [OPTIONS] {MS}
 * `--missing`: Only tracks whose file is not on this computer.
 * `--apply`: Apply the plan (asks for confirmation).
 * `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+## `tunedex playlists`
+
+Show the playlist tree, with the number of tracks of each playlist.
+
+Example: tunedex playlists
+
+**Usage**:
+
+```console
+$ tunedex playlists [OPTIONS]
+```
+
+**Options**:
+
 * `--json`: Print only a JSON document on stdout.
 * `--help`: Show this message and exit.
 
@@ -481,7 +492,7 @@ $ tunedex organize [OPTIONS]
 **Options**:
 
 * `--pattern <str>`: Path pattern, folders separated by /, such as '{genre|Unsorted}/{artist}/{artist} - {title}'. Default: the organize pattern of rules.yaml in the tunedex home, else '{genre|Unsorted}/{artist} - {title}'.
-* `--to <path>`: Folder to move the files into. Default: the main library folder (tunedex folders).
+* `--to <path>`: Folder to move the files into. Default: the main library folder (tunedex library).
 * `--unsorted <str>`: Folder of the destination for the tracks the pattern cannot name (a field with no value and no fallback, or an empty name); they keep their file name. "" skips them instead. Default: the organize unsorted folder of rules.yaml in the tunedex home, else 'Unsorted'.
 * `--clean`: Also move to the system trash the files of the library folders that are neither audio nor playlists (.asd, images, .txt...). A snapshot restore does not bring them back.
 * `-t, --track <str>`: Only this track, by id or by the path of its file; repeatable.
@@ -513,6 +524,789 @@ $ tunedex rpc [OPTIONS]
 
 **Options**:
 
+* `--help`: Show this message and exit.
+
+## `tunedex waveforms`
+
+Make and cache the waveforms of the tracks, so that apps draw them at once.
+
+Every track, unless the selection options choose some. Only the cache in the
+tunedex home is written: the library and the audio files do not change. Needs the
+optional tunedex[waveforms] package.
+
+Example: tunedex waveforms --playlist Sets/Friday
+
+**Usage**:
+
+```console
+$ tunedex waveforms [OPTIONS]
+```
+
+**Options**:
+
+* `-t, --track <str>`: Only this track, by id or by the path of its file; repeatable.
+* `-w, --where <str>`: Only tracks where FIELD OP VALUE holds, such as bpm>=170 or title~remix. Operators: = != ~ !~ > >= < <=. Repeatable; all must hold.
+* `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
+* `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
+* `--under <path>`: Only the tracks under this folder.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak, or its id; repeatable.
+* `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
+* `--missing`: Only tracks whose file is not on this computer.
+* `--kind <str>`: overview (1024 bins over the track), detail (150 bins a second) or both.  [default: both]
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+## `tunedex playlist`
+
+Create and edit playlists: ordered lists of tracks, which may repeat a track.
+
+**Usage**:
+
+```console
+$ tunedex playlist [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `create`: Create an empty playlist, at the top or in...
+* `rename`: Rename a playlist.
+* `move`: Move a playlist into a folder, to the top,...
+* `delete`: Delete a playlist.
+* `show`: Show a playlist.
+* `add`: Add the chosen tracks to a playlist, in...
+* `remove`: Remove entries of a playlist: by position,...
+* `reorder`: Move entries of a playlist together to...
+
+### `tunedex playlist create`
+
+Create an empty playlist, at the top or in a folder.
+
+Example: tunedex playlist create Friday --in Gigs
+
+**Usage**:
+
+```console
+$ tunedex playlist create [OPTIONS] {name}
+```
+
+**Arguments**:
+
+* `name`: Its name.  [required]
+
+**Options**:
+
+* `--in <str>`: The folder to put it in, by path or id.
+* `--position <int>`: Its place among the others, from 1. Default: last.
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex playlist rename`
+
+Rename a playlist.
+
+Example: tunedex playlist rename Sets/Friday New
+
+**Usage**:
+
+```console
+$ tunedex playlist rename [OPTIONS] {node} {name}
+```
+
+**Arguments**:
+
+* `node`: The playlist, by path such as Sets/Friday or id.  [required]
+* `name`: The new name.  [required]
+
+**Options**:
+
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex playlist move`
+
+Move a playlist into a folder, to the top, or to another place among its neighbours.
+
+Example: tunedex playlist move Sets/Friday --in Archive
+
+**Usage**:
+
+```console
+$ tunedex playlist move [OPTIONS] {node}
+```
+
+**Arguments**:
+
+* `node`: The playlist, by path such as Sets/Friday or id.  [required]
+
+**Options**:
+
+* `--in <str>`: The folder to put it in, by path or id.
+* `--top`: Move it to the top of the tree.
+* `--position <int>`: Its place among the others, from 1. Default: last.
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex playlist delete`
+
+Delete a playlist. The tracks stay in the library.
+
+Example: tunedex playlist delete Sets/Friday
+
+**Usage**:
+
+```console
+$ tunedex playlist delete [OPTIONS] {node}
+```
+
+**Arguments**:
+
+* `node`: The playlist, by path such as Sets/Friday or id.  [required]
+
+**Options**:
+
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex playlist show`
+
+Show a playlist.
+
+Example: tunedex playlist show Sets/Friday
+
+**Usage**:
+
+```console
+$ tunedex playlist show [OPTIONS] {node}
+```
+
+**Arguments**:
+
+* `node`: The playlist, by path such as Sets/Friday or id.  [required]
+
+**Options**:
+
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex playlist add`
+
+Add the chosen tracks to a playlist, in the order tunedex list prints them.
+
+Example: tunedex playlist add Sets/Friday --search rodhad --sort bpm
+
+**Usage**:
+
+```console
+$ tunedex playlist add [OPTIONS] {node}
+```
+
+**Arguments**:
+
+* `node`: The playlist, by path such as Sets/Friday or id.  [required]
+
+**Options**:
+
+* `-t, --track <str>`: Only this track, by id or by the path of its file; repeatable.
+* `-w, --where <str>`: Only tracks where FIELD OP VALUE holds, such as bpm>=170 or title~remix. Operators: = != ~ !~ > >= < <=. Repeatable; all must hold.
+* `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
+* `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
+* `--under <path>`: Only the tracks under this folder.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak, or its id; repeatable.
+* `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
+* `--missing`: Only tracks whose file is not on this computer.
+* `--sort <str>`: Add in this order, by a field as in --where. Default: artist, title, path.
+* `--descending`: With --sort: largest or last first.
+* `--position <int>`: Insert at this entry, from 1. Default: at the end.
+* `--unique`: Skip the tracks the playlist already holds.
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex playlist remove`
+
+Remove entries of a playlist: by position, or every entry of the chosen tracks.
+
+Example: tunedex playlist remove Sets/Friday 1 3
+
+Example: tunedex playlist remove Sets/Friday --where "bpm<120"
+
+**Usage**:
+
+```console
+$ tunedex playlist remove [OPTIONS] {node} [positions]...
+```
+
+**Arguments**:
+
+* `node`: The playlist, by path such as Sets/Friday or id.  [required]
+* `positions...`: Entry positions, counted from 1.
+
+**Options**:
+
+* `-t, --track <str>`: Only this track, by id or by the path of its file; repeatable.
+* `-w, --where <str>`: Only tracks where FIELD OP VALUE holds, such as bpm>=170 or title~remix. Operators: = != ~ !~ > >= < <=. Repeatable; all must hold.
+* `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
+* `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
+* `--under <path>`: Only the tracks under this folder.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak, or its id; repeatable.
+* `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
+* `--missing`: Only tracks whose file is not on this computer.
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex playlist reorder`
+
+Move entries of a playlist together to another place, in the order given.
+
+Example: tunedex playlist reorder Sets/Friday 3 --to 1
+
+**Usage**:
+
+```console
+$ tunedex playlist reorder [OPTIONS] {node} {positions}...
+```
+
+**Arguments**:
+
+* `node`: The playlist, by path such as Sets/Friday or id.  [required]
+* `positions...`: Entry positions to move, from 1.  [required]
+
+**Options**:
+
+* `--to <int>`: Where the first moved entry ends up, from 1.  [required]
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+## `tunedex crate`
+
+Create and edit crates: sets of tracks, with no order.
+
+**Usage**:
+
+```console
+$ tunedex crate [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `create`: Create an empty crate, at the top or in a...
+* `rename`: Rename a crate.
+* `move`: Move a crate into a folder, to the top, or...
+* `delete`: Delete a crate.
+* `show`: Show a crate.
+* `add`: Add the chosen tracks to a crate; the ones...
+* `remove`: Remove the chosen tracks from a crate; the...
+
+### `tunedex crate create`
+
+Create an empty crate, at the top or in a folder.
+
+Example: tunedex crate create Techno --in Gigs
+
+**Usage**:
+
+```console
+$ tunedex crate create [OPTIONS] {name}
+```
+
+**Arguments**:
+
+* `name`: Its name.  [required]
+
+**Options**:
+
+* `--in <str>`: The folder to put it in, by path or id.
+* `--position <int>`: Its place among the others, from 1. Default: last.
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex crate rename`
+
+Rename a crate.
+
+Example: tunedex crate rename Techno New
+
+**Usage**:
+
+```console
+$ tunedex crate rename [OPTIONS] {node} {name}
+```
+
+**Arguments**:
+
+* `node`: The crate, by path such as Sets/Friday or id.  [required]
+* `name`: The new name.  [required]
+
+**Options**:
+
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex crate move`
+
+Move a crate into a folder, to the top, or to another place among its neighbours.
+
+Example: tunedex crate move Techno --in Archive
+
+**Usage**:
+
+```console
+$ tunedex crate move [OPTIONS] {node}
+```
+
+**Arguments**:
+
+* `node`: The crate, by path such as Sets/Friday or id.  [required]
+
+**Options**:
+
+* `--in <str>`: The folder to put it in, by path or id.
+* `--top`: Move it to the top of the tree.
+* `--position <int>`: Its place among the others, from 1. Default: last.
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex crate delete`
+
+Delete a crate. The tracks stay in the library.
+
+Example: tunedex crate delete Techno
+
+**Usage**:
+
+```console
+$ tunedex crate delete [OPTIONS] {node}
+```
+
+**Arguments**:
+
+* `node`: The crate, by path such as Sets/Friday or id.  [required]
+
+**Options**:
+
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex crate show`
+
+Show a crate.
+
+Example: tunedex crate show Techno
+
+**Usage**:
+
+```console
+$ tunedex crate show [OPTIONS] {node}
+```
+
+**Arguments**:
+
+* `node`: The crate, by path such as Sets/Friday or id.  [required]
+
+**Options**:
+
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex crate add`
+
+Add the chosen tracks to a crate; the ones it holds stay as they are.
+
+Example: tunedex crate add Techno --where "genre=Techno"
+
+**Usage**:
+
+```console
+$ tunedex crate add [OPTIONS] {node}
+```
+
+**Arguments**:
+
+* `node`: The crate, by path such as Sets/Friday or id.  [required]
+
+**Options**:
+
+* `-t, --track <str>`: Only this track, by id or by the path of its file; repeatable.
+* `-w, --where <str>`: Only tracks where FIELD OP VALUE holds, such as bpm>=170 or title~remix. Operators: = != ~ !~ > >= < <=. Repeatable; all must hold.
+* `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
+* `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
+* `--under <path>`: Only the tracks under this folder.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak, or its id; repeatable.
+* `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
+* `--missing`: Only tracks whose file is not on this computer.
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex crate remove`
+
+Remove the chosen tracks from a crate; the ones it does not hold are left out.
+
+Example: tunedex crate remove Techno --where "bpm<120"
+
+**Usage**:
+
+```console
+$ tunedex crate remove [OPTIONS] {node}
+```
+
+**Arguments**:
+
+* `node`: The crate, by path such as Sets/Friday or id.  [required]
+
+**Options**:
+
+* `-t, --track <str>`: Only this track, by id or by the path of its file; repeatable.
+* `-w, --where <str>`: Only tracks where FIELD OP VALUE holds, such as bpm>=170 or title~remix. Operators: = != ~ !~ > >= < <=. Repeatable; all must hold.
+* `--any <str>`: Only tracks where at least one of these holds, such as --any artist= --any title=. Same syntax as --where; repeatable.
+* `-s, --search <str>`: Only tracks with every word in the title, artist, album, remixer, label, comment or file name, ignoring case and accents.
+* `--under <path>`: Only the tracks under this folder.
+* `-p, --playlist <str>`: Playlist or folder path such as Techno/Peak, or its id; repeatable.
+* `--source <str>`: Only tracks from this source, by name as status lists it or by kind such as mixxx; repeatable.
+* `--missing`: Only tracks whose file is not on this computer.
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+## `tunedex smartlist`
+
+Create and edit smartlists: the tracks that a set of rules selects.
+
+**Usage**:
+
+```console
+$ tunedex smartlist [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `create`: Create a smartlist: the tracks its rules...
+* `rename`: Rename a smartlist.
+* `move`: Move a smartlist into a folder, to the...
+* `delete`: Delete a smartlist.
+* `show`: Show a smartlist.
+* `rules`: Replace a smartlist's rules, its match...
+
+### `tunedex smartlist create`
+
+Create a smartlist: the tracks its rules select, kept up to date.
+
+Example: tunedex smartlist create "Fast DnB" --rule "genre=Drum And Bass" --rule "bpm>=172"
+
+**Usage**:
+
+```console
+$ tunedex smartlist create [OPTIONS] {name}
+```
+
+**Arguments**:
+
+* `name`: Its name.  [required]
+
+**Options**:
+
+* `--in <str>`: The folder to put it in, by path or id.
+* `--position <int>`: Its place among the others, from 1. Default: last.
+* `-r, --rule <str>`: A rule, written as a --where expression such as bpm>=170; repeatable.
+* `--match <str>`: all: every rule must hold (default); any: one is enough.
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex smartlist rename`
+
+Rename a smartlist.
+
+Example: tunedex smartlist rename "Fast DnB" New
+
+**Usage**:
+
+```console
+$ tunedex smartlist rename [OPTIONS] {node} {name}
+```
+
+**Arguments**:
+
+* `node`: The smartlist, by path such as Sets/Friday or id.  [required]
+* `name`: The new name.  [required]
+
+**Options**:
+
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex smartlist move`
+
+Move a smartlist into a folder, to the top, or to another place among its neighbours.
+
+Example: tunedex smartlist move "Fast DnB" --in Archive
+
+**Usage**:
+
+```console
+$ tunedex smartlist move [OPTIONS] {node}
+```
+
+**Arguments**:
+
+* `node`: The smartlist, by path such as Sets/Friday or id.  [required]
+
+**Options**:
+
+* `--in <str>`: The folder to put it in, by path or id.
+* `--top`: Move it to the top of the tree.
+* `--position <int>`: Its place among the others, from 1. Default: last.
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex smartlist delete`
+
+Delete a smartlist. The tracks stay in the library.
+
+Example: tunedex smartlist delete "Fast DnB"
+
+**Usage**:
+
+```console
+$ tunedex smartlist delete [OPTIONS] {node}
+```
+
+**Arguments**:
+
+* `node`: The smartlist, by path such as Sets/Friday or id.  [required]
+
+**Options**:
+
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex smartlist show`
+
+Show a smartlist.
+
+Example: tunedex smartlist show "Fast DnB"
+
+**Usage**:
+
+```console
+$ tunedex smartlist show [OPTIONS] {node}
+```
+
+**Arguments**:
+
+* `node`: The smartlist, by path such as Sets/Friday or id.  [required]
+
+**Options**:
+
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex smartlist rules`
+
+Replace a smartlist's rules, its match mode, or both.
+
+Example: tunedex smartlist rules "Fast DnB" --rule "bpm>=174"
+
+**Usage**:
+
+```console
+$ tunedex smartlist rules [OPTIONS] {node}
+```
+
+**Arguments**:
+
+* `node`: The smartlist, by path such as Sets/Friday or id.  [required]
+
+**Options**:
+
+* `-r, --rule <str>`: A rule, written as a --where expression such as bpm>=170; repeatable.
+* `--match <str>`: all: every rule must hold (default); any: one is enough.
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+## `tunedex folder`
+
+Create and edit the folders of the playlist tree.
+
+**Usage**:
+
+```console
+$ tunedex folder [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `create`: Create an empty folder of the playlist...
+* `rename`: Rename a folder of the playlist tree.
+* `move`: Move a folder of the playlist tree into a...
+* `delete`: Delete a folder of the playlist tree and...
+* `show`: Show a folder of the playlist tree.
+
+### `tunedex folder create`
+
+Create an empty folder of the playlist tree, at the top or in a folder.
+
+Example: tunedex folder create Sets --in Gigs
+
+**Usage**:
+
+```console
+$ tunedex folder create [OPTIONS] {name}
+```
+
+**Arguments**:
+
+* `name`: Its name.  [required]
+
+**Options**:
+
+* `--in <str>`: The folder to put it in, by path or id.
+* `--position <int>`: Its place among the others, from 1. Default: last.
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex folder rename`
+
+Rename a folder of the playlist tree.
+
+Example: tunedex folder rename Sets New
+
+**Usage**:
+
+```console
+$ tunedex folder rename [OPTIONS] {node} {name}
+```
+
+**Arguments**:
+
+* `node`: The folder of the playlist tree, by path such as Sets/Friday or id.  [required]
+* `name`: The new name.  [required]
+
+**Options**:
+
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex folder move`
+
+Move a folder of the playlist tree into a folder, to the top, or to another place among its neighbours.
+
+Example: tunedex folder move Sets --in Archive
+
+**Usage**:
+
+```console
+$ tunedex folder move [OPTIONS] {node}
+```
+
+**Arguments**:
+
+* `node`: The folder of the playlist tree, by path such as Sets/Friday or id.  [required]
+
+**Options**:
+
+* `--in <str>`: The folder to put it in, by path or id.
+* `--top`: Move it to the top of the tree.
+* `--position <int>`: Its place among the others, from 1. Default: last.
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex folder delete`
+
+Delete a folder of the playlist tree and everything in it. The tracks stay in the library.
+
+Example: tunedex folder delete Sets
+
+**Usage**:
+
+```console
+$ tunedex folder delete [OPTIONS] {node}
+```
+
+**Arguments**:
+
+* `node`: The folder of the playlist tree, by path such as Sets/Friday or id.  [required]
+
+**Options**:
+
+* `--apply`: Apply the plan (asks for confirmation).
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print only a JSON document on stdout.
+* `--help`: Show this message and exit.
+
+### `tunedex folder show`
+
+Show a folder of the playlist tree.
+
+Example: tunedex folder show Sets
+
+**Usage**:
+
+```console
+$ tunedex folder show [OPTIONS] {node}
+```
+
+**Arguments**:
+
+* `node`: The folder of the playlist tree, by path such as Sets/Friday or id.  [required]
+
+**Options**:
+
+* `--json`: Print only a JSON document on stdout.
 * `--help`: Show this message and exit.
 
 ## `tunedex import`
@@ -760,14 +1554,14 @@ $ tunedex snapshot restore [OPTIONS] {target} {ID}
 * `--json`: Print only a JSON document on stdout.
 * `--help`: Show this message and exit.
 
-## `tunedex folders`
+## `tunedex library`
 
 Without a command, list the library folders that tunedex scan scans; add and remove them.
 
 **Usage**:
 
 ```console
-$ tunedex folders [OPTIONS] COMMAND [ARGS]...
+$ tunedex library [OPTIONS] COMMAND [ARGS]...
 ```
 
 **Options**:
@@ -781,16 +1575,16 @@ $ tunedex folders [OPTIONS] COMMAND [ARGS]...
 * `remove`: Remove library folders.
 * `main`: Make a library folder the main one, where...
 
-### `tunedex folders add`
+### `tunedex library add`
 
 Add music folders. One that holds library folders replaces them.
 
-Example: tunedex folders add ~/Music --apply
+Example: tunedex library add ~/Music --apply
 
 **Usage**:
 
 ```console
-$ tunedex folders add [OPTIONS] {paths}...
+$ tunedex library add [OPTIONS] {paths}...
 ```
 
 **Arguments**:
@@ -804,16 +1598,16 @@ $ tunedex folders add [OPTIONS] {paths}...
 * `--json`: Print only a JSON document on stdout.
 * `--help`: Show this message and exit.
 
-### `tunedex folders remove`
+### `tunedex library remove`
 
 Remove library folders. Their tracks stay in the library as they are.
 
-Example: tunedex folders remove /media/old/Music --apply
+Example: tunedex library remove /media/old/Music --apply
 
 **Usage**:
 
 ```console
-$ tunedex folders remove [OPTIONS] {paths}...
+$ tunedex library remove [OPTIONS] {paths}...
 ```
 
 **Arguments**:
@@ -827,16 +1621,16 @@ $ tunedex folders remove [OPTIONS] {paths}...
 * `--json`: Print only a JSON document on stdout.
 * `--help`: Show this message and exit.
 
-### `tunedex folders main`
+### `tunedex library main`
 
 Make a library folder the main one, where tunedex organize moves the files.
 
-Example: tunedex folders main /mnt/big/Music --apply
+Example: tunedex library main /mnt/big/Music --apply
 
 **Usage**:
 
 ```console
-$ tunedex folders main [OPTIONS] {path}
+$ tunedex library main [OPTIONS] {path}
 ```
 
 **Arguments**:

@@ -14,7 +14,7 @@ def scan(
     folder: Annotated[
         Path | None,
         typer.Argument(
-            help="Music folder to scan. Default: every library folder (tunedex folders).",
+            help="Music folder to scan. Default: every library folder (tunedex library).",
             show_default=False,
         ),
     ] = None,

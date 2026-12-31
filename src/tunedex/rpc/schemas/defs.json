@@ -1492,6 +1492,10 @@
                     "type": "null"
                   }
                 ]
+              },
+              "moved": {
+                "type": "boolean",
+                "description": "Placed elsewhere among the nodes of the same folder, or of the top."
               }
             },
             "required": [
@@ -1499,6 +1503,7 @@
               "entries_added",
               "entries_removed",
               "kind",
+              "moved",
               "path",
               "renamed_from",
               "reordered"

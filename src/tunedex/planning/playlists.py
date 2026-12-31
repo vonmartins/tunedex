@@ -390,17 +390,70 @@ def _freeze(node: _Node) -> Node:
 class _Placed:
     path: tuple[str, ...]
     node: Node
+    parent: NodeId | None
+    index: int
+    """The node's place among its parent's children."""
 
 
 def _placed(nodes: Sequence[Node]) -> dict[NodeId, _Placed]:
     placed: dict[NodeId, _Placed] = {}
-    stack: list[tuple[tuple[str, ...], Node]] = [((n.name,), n) for n in reversed(nodes)]
+    stack: list[tuple[tuple[str, ...], Node, NodeId | None, int]] = [
+        ((n.name,), n, None, i) for i, n in reversed(list(enumerate(nodes)))
+    ]
     while stack:
-        path, node = stack.pop()
-        placed[node.id] = _Placed(path, node)
+        path, node, parent, index = stack.pop()
+        placed[node.id] = _Placed(path, node, parent, index)
         if isinstance(node, Folder):
-            stack.extend(((*path, child.name), child) for child in reversed(node.children))
+            stack.extend(
+                ((*path, child.name), child, node.id, i)
+                for i, child in reversed(list(enumerate(node.children)))
+            )
     return placed
+
+
+def _moved(old: Mapping[NodeId, _Placed], new: Mapping[NodeId, _Placed]) -> set[NodeId]:
+    """The nodes placed elsewhere among the siblings they had and still have.
+
+    The siblings that keep their relative order (the longest such run) stay; the others
+    moved. Nodes added, removed, or taken to another folder are not counted.
+    """
+    by_parent: dict[NodeId | None, list[_Placed]] = {}
+    for node_id, now in new.items():
+        was = old.get(node_id)
+        if was is not None and was.parent == now.parent:
+            by_parent.setdefault(now.parent, []).append(now)
+    moved: set[NodeId] = set()
+    for siblings in by_parent.values():
+        siblings.sort(key=lambda p: p.index)
+        before = [old[p.node.id].index for p in siblings]
+        kept = _longest_increasing(before)
+        moved.update(p.node.id for i, p in enumerate(siblings) if i not in kept)
+    return moved
+
+
+def _longest_increasing(values: Sequence[int]) -> set[int]:
+    """The indexes of a longest strictly increasing subsequence of ``values``."""
+    tails: list[int] = []  # index in values of the smallest tail of each length
+    previous: list[int | None] = [None] * len(values)
+    for i, value in enumerate(values):
+        lo, hi = 0, len(tails)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if values[tails[mid]] < value:
+                lo = mid + 1
+            else:
+                hi = mid
+        previous[i] = tails[lo - 1] if lo else None
+        if lo == len(tails):
+            tails.append(i)
+        else:
+            tails[lo] = i
+    kept: set[int] = set()
+    at = tails[-1] if tails else None
+    while at is not None:
+        kept.add(at)
+        at = previous[at]
+    return kept
 
 
 def diff_by_id(
@@ -408,6 +461,7 @@ def diff_by_id(
 ) -> tuple[NodeChange, ...]:
     """The nodes added, updated or removed from ``before`` to ``after``, matched by id."""
     old, new = _placed(before), _placed(after)
+    moved = _moved(old, new)
     changes: list[NodeChange] = []
     for node_id, now in new.items():
         was = old.get(node_id)
@@ -423,7 +477,7 @@ def diff_by_id(
                 )
             )
             continue
-        change = _updated(was, now, track_paths)
+        change = _updated(was, now, track_paths, moved=node_id in moved)
         if change is not None:
             changes.append(change)
     changes.extend(
@@ -434,7 +488,9 @@ def diff_by_id(
     return tuple(changes)
 
 
-def _updated(was: _Placed, now: _Placed, track_paths: Mapping[TrackId, str]) -> NodeChange | None:
+def _updated(
+    was: _Placed, now: _Placed, track_paths: Mapping[TrackId, str], *, moved: bool
+) -> NodeChange | None:
     renamed = was.path if was.path != now.path else None
     added: tuple[str, ...] = ()
     removed: tuple[str, ...] = ()
@@ -453,7 +509,7 @@ def _updated(was: _Placed, now: _Placed, track_paths: Mapping[TrackId, str]) -> 
         removed = tuple(track_paths[t] for t in was.node.tracks if t not in after_set)
     elif isinstance(was.node, Smartlist) and isinstance(now.node, Smartlist):
         other = (was.node.match, was.node.rules) != (now.node.match, now.node.rules)
-    if not (renamed or added or removed or reordered or other):
+    if not (renamed or added or removed or reordered or other or moved):
         return None
     return NodeChange(
         change="updated",
@@ -463,6 +519,7 @@ def _updated(was: _Placed, now: _Placed, track_paths: Mapping[TrackId, str]) -> 
         entries_removed=removed,
         reordered=reordered,
         renamed_from=renamed,
+        moved=moved,
     )
 
 

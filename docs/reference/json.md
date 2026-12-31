@@ -6,14 +6,15 @@ Every document starts with `format`, which names it, and `version`. A new versio
 
 | Format | Version | Printed by |
 |---|---|---|
-| [`tunedex-plan`](#tunedex-plan) | 3 | `scan`, `folders add`, `folders remove`, `relocate`, `fix`, `enrich`, `dupes --merge`, `write-tags`, `rename`, `import mixxx`, `import beets`, `export m3u`, `export mixxx` |
+| [`tunedex-plan`](#tunedex-plan) | 3 | `scan`, `library add`, `library remove`, `library main`, the `playlist`, `crate`, `smartlist` and `folder` commands that change the tree, `relocate`, `fix`, `enrich`, `dupes --merge`, `write-tags`, `rename`, `import mixxx`, `import beets`, `export m3u`, `export mixxx` |
 | [`tunedex-status`](#tunedex-status) | 1 | `status` |
 | [`tunedex-tracks`](#tunedex-tracks) | 1 | `list` |
-| [`tunedex-track`](#tunedex-track) | 1 | `show` |
+| [`tunedex-track`](#tunedex-track) | 1 | `show` (with `artwork` when `--artwork` is given) |
 | [`tunedex-playlists`](#tunedex-playlists) | 1 | `playlists` |
-| [`tunedex-playlist`](#tunedex-playlist) | 1 | `library.playlist` in [`tunedex rpc`](rpc.md) |
+| [`tunedex-playlist`](#tunedex-playlist) | 1 | `playlist show`, `crate show`, `smartlist show`, `folder show`, and `library.playlist` in [`tunedex rpc`](rpc.md) |
+| [`tunedex-waveforms`](#tunedex-waveforms) | 1 | `waveforms` |
 | [`tunedex-dupes`](#tunedex-dupes) | 1 | `dupes` |
-| [`tunedex-folders`](#tunedex-folders) | 1 | `folders` |
+| [`tunedex-folders`](#tunedex-folders) | 1 | `library` |
 | [`tunedex-values`](#tunedex-values) | 1 | `values` |
 | [`tunedex-snapshots`](#tunedex-snapshots) | 1 | `snapshot list` |
 | [`tunedex-restore`](#tunedex-restore) | 1 | `snapshot restore` |
@@ -48,6 +49,7 @@ Conventions in every format:
       "entries_added": ["/home/ana/Music/techno/a.mp3", "/home/ana/Music/techno/b.mp3"],
       "entries_removed": [],
       "reordered": false,
+      "moved": false,
       "renamed_from": null
     }
   ],
@@ -100,7 +102,7 @@ Conventions in every format:
 | `rebased` | integer | Tracks whose import base was updated without any field change (imports only). |
 | `playlists` | array of [playlist changes](#playlist-change) | Folders, playlists, crates and smartlists added, updated or removed. |
 | `untouched_playlists` | integer | Playlists in the target that the library does not have. They are left alone (exports only). |
-| `folders` | array | Library folders added, removed or made main (`tunedex folders` commands only): `change` (`added`, `removed` or `main`) and `path`. |
+| `folders` | array | Library folders added, removed or made main (`tunedex library` commands only): `change` (`added`, `removed` or `main`) and `path`. |
 | `files` | array of [file changes](#file-change) | Every file the apply would write (exports only). |
 | `trash` | array | Files the apply would move to the system trash: duplicate audio files (`dupes --merge`), or files that are neither audio nor playlists (`organize --clean`). Each has `path` and `bytes`. |
 | `losses` | array of [losses](#loss) | What the target cannot keep. |
@@ -174,6 +176,7 @@ See [Timing offsets](../guides/timing.md).
 | `kind` | string | `folder`, `playlist`, `crate` or `smartlist`. |
 | `entries_added`, `entries_removed` | arrays of strings | Paths of the tracks added to or removed from the playlist. |
 | `reordered` | boolean | Whether the order of the entries changed. |
+| `moved` | boolean | Whether the node was placed elsewhere among the nodes of the same folder, or of the top. A node taken to another folder has `renamed_from` instead. |
 | `renamed_from` | array of strings or null | The previous path of a renamed node. |
 
 ### File change
@@ -242,7 +245,13 @@ See [Timing offsets](../guides/timing.md).
       "reason": "scan /home/ana/Music"
     }
   ],
-  "duplicate_groups": 1
+  "duplicate_groups": 1,
+  "locations": [
+    {"name": "mixxx", "import": "/home/ana/.mixxx/mixxxdb.sqlite", "export": "/home/ana/.mixxx/mixxxdb.sqlite", "found": true},
+    {"name": "rekordbox", "import": null, "export": null, "found": false},
+    {"name": "beets", "import": "/home/ana/.config/beets/library.db", "export": null, "found": false},
+    {"name": "m3u", "import": null, "export": null, "found": false}
+  ]
 }
 ```
 
@@ -255,6 +264,7 @@ See [Timing offsets](../guides/timing.md).
 | `sources` | array | Each source imported from, with `name` and `imported_at`. |
 | `snapshots` | array | The newest snapshot of each target: `target`, `id`, `created_at`, `reason`. |
 | `duplicate_groups` | integer | Groups that `tunedex dupes` would report. |
+| `locations` | array | `tunedex status` only, not `library.status`: where each app's library is when no location is given, as `library.locations` in [`tunedex rpc`](rpc.md) lists them: `name`, the `import` and `export` paths or `null`, and whether it is `found` there. |
 
 ## `tunedex-tracks`
 
@@ -358,6 +368,7 @@ The example is shortened: every [track](#track) field is always present. Over `t
 | `present` | boolean | Whether the file is on this computer. |
 | `playlists` | array of strings | Paths of the playlists, crates and smartlists that hold the track, in tree order. |
 | `sources` | array of strings | The sources it was imported from, sorted. |
+| `artwork` | object | Only with `tunedex show --artwork FILE`: the saved cover's `path` (`FILE`), `media_type`, `width` and `height`, as `track.artwork` in [`tunedex rpc`](rpc.md) gives them. |
 
 ## `tunedex-playlists`
 
@@ -446,9 +457,40 @@ The example is shortened: every [track](#track) field is always present. Over `t
 
 Values are grouped as `--where` compares them, so `FIELD=VALUE` with a listed value selects exactly `count` tracks. Text values that differ only in case are one value, shown in the spelling most of its tracks use. On `tags`, each tag counts on its own. A value is listed as stored, whatever characters it holds: `--where` takes everything after the operator as the value, without its outer spaces.
 
+## `tunedex-waveforms`
+
+**Version 1.** The waveforms `tunedex waveforms` made or found in the cache: one entry per track and kind.
+
+```json
+{
+  "format": "tunedex-waveforms",
+  "version": 1,
+  "waveforms": [
+    {
+      "track_id": "50a8cc13-633d-4e86-b983-5d263d6c0c09",
+      "path_origin": "/home/ana/Music/techno/a.mp3",
+      "kind": "overview",
+      "path": "/home/ana/.local/share/tunedex/cache/waveforms/3f1c….overview",
+      "bins": 1024,
+      "bins_per_second": null,
+      "duration_us": 362500000
+    }
+  ]
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `track_id`, `path_origin` | string | The track. |
+| `kind` | string | `overview` or `detail`. |
+| `path` | string or null | The cached file of `bins × 5` bytes, as `track.waveform` in [`tunedex rpc`](rpc.md) describes; `null` when the file is missing or cannot be decoded. |
+| `bins` | integer | Bins in the file; 0 without one. |
+| `bins_per_second` | integer or null | 150 for `detail`; `null` for `overview`. |
+| `duration_us` | integer or null | The decoded length of the audio. |
+
 ## `tunedex-folders`
 
-**Version 1.** The library folders, as `tunedex folders --json` and `library.folders` in [`tunedex rpc`](rpc.md) give them. `tunedex scan` with no folder scans them all.
+**Version 1.** The library folders, as `tunedex library --json` and `library.folders` in [`tunedex rpc`](rpc.md) give them. `tunedex scan` with no folder scans them all.
 
 ```json
 {

@@ -37,7 +37,7 @@ def destination_folder(store: Store, to: str | os.PathLike[str] | None) -> tuple
         main = store.main_library_folder()
         if main is None:
             raise InvalidArgumentError(
-                "the library has no library folders: add one (tunedex folders add), or name"
+                "the library has no library folders: add one (tunedex library add), or name"
                 " a destination"
             )
         return Path(main), []

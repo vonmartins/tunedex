@@ -18,7 +18,6 @@ import yaml
 from typer.testing import CliRunner
 
 import tunedex
-from tunedex import query
 from tunedex.cli import app
 from tunedex.cli._flow import fail
 from tunedex.errors import ERROR_CODES
@@ -299,13 +298,17 @@ def test_json_examples_have_the_fields_of_the_real_output(small_home: Path, tmp_
         document("show", str(tmp_path / "music" / "a.mp3")),
         document("playlists"),
         document("dupes"),
-        document("folders"),
+        document("library"),
         document("values", "genre"),
     ]
-    # Only tunedex rpc gives one node, as library.playlist.
+    first = real[4]["nodes"][0]  # the playlists document
+    real.append(document(first["kind"], "show", first["id"]))
+    # Without the optional packages, a waveforms document is made by hand.
     with Store.open(small_home / "library.db") as store:
-        first = real[4]["nodes"][0]["id"]  # the playlists document
-        real.append(documents.playlist_document(query.playlist_view(store, first)))
+        track = next(iter(store.load_library().tracks.values()))
+    real.append(documents.waveforms_document([documents.waveform_entry(
+        track, "overview", "/cache/x.overview", 1024, None, 2_000_000
+    )]))  # fmt: skip
     snapshots = document("snapshot", "list")
     snapshot = snapshots["snapshots"][0]
     real += [

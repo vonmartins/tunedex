@@ -80,6 +80,8 @@ class NodeChange:
     entries_removed: tuple[str, ...] = ()
     reordered: bool = False
     renamed_from: tuple[str, ...] | None = None
+    moved: bool = False
+    """Placed elsewhere among the nodes of the same folder (or of the top)."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

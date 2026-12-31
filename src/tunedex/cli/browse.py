@@ -12,6 +12,8 @@ from rich.cells import cell_len
 
 from tunedex import query
 from tunedex.adapters.losses import display_name
+from tunedex.artwork import ArtworkCache
+from tunedex.artwork.cache import CachedCover
 from tunedex.cli import _console, _options, _paths
 from tunedex.cli._console import Line
 from tunedex.cli._flow import home_of, reported_errors
@@ -19,6 +21,7 @@ from tunedex.model.enrich import EnrichState
 from tunedex.model.key import Key
 from tunedex.model.paths import normalize_path
 from tunedex.model.track import Track
+from tunedex.planning.errors import InvalidArgumentError
 from tunedex.planning.render import bpm_text, text_value
 from tunedex.query import documents
 from tunedex.store import NotFoundError
@@ -48,6 +51,14 @@ def list_tracks(
     descending: Annotated[
         bool, typer.Option("--descending", help="With --sort: largest or last first.")
     ] = False,
+    offset: Annotated[
+        int,
+        typer.Option("--offset", help="Skip this many tracks of the result first.", min=0),
+    ] = 0,
+    limit: Annotated[
+        int | None,
+        typer.Option("--limit", help="List at most this many tracks.", min=1, show_default=False),
+    ] = None,
     as_json: _options.Json = False,
     _no_color: _options.NoColor = False,
 ) -> None:
@@ -69,7 +80,7 @@ def list_tracks(
             missing=missing,
         )
         with home_of(ctx).engine() as engine:
-            rows = query.select_rows(
+            page = query.select_page(
                 engine.store,
                 tracks=selected.tracks,
                 where=selected.where,
@@ -80,13 +91,15 @@ def list_tracks(
                 sources=selected.sources,
                 missing=selected.missing,
                 sort=None if sort is None else query.Sort(sort, descending),
+                offset=offset,
+                limit=limit,
             )
-    tracks = [t for t, _ in rows]
     if as_json:
-        document = documents.tracks_document(tracks, [p for _, p in rows])
+        document = documents.tracks_document(page.tracks, page.positions)
         typer.echo(json.dumps(document, ensure_ascii=False, indent=2))
         return
-    _console.echo_rows(_track_table(tracks))
+    shown = None if (offset, limit) == (0, None) else offset
+    _console.echo_rows(_track_table(page.tracks, page=(page, shown)))
 
 
 def values(
@@ -148,9 +161,19 @@ def _length(duration_us: int) -> str:
     return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes}:{seconds:02}"
 
 
-def _track_table(tracks: Sequence[Track]) -> list[list[Line]]:
+def _track_table(
+    tracks: Sequence[Track], *, page: tuple[query.TrackPage, int | None] | None = None
+) -> list[list[Line]]:
+    """The tracks as a table, then their count and length.
+
+    With ``page``, a page of a selection and the offset it starts at (``None`` when it is
+    the whole selection): the count and length are the selection's, and say which are
+    shown.
+    """
     if not tracks:
-        return [[("No tracks.", None)]]
+        if page is None or page[0].total == 0:
+            return [[("No tracks.", None)]]
+        return [[(f"No tracks on this page; the selection has {page[0].total}.", None)]]
     folder = common_folder([t.path for t in tracks])
     skip = 0 if folder is None else len(folder) + 1
     rows = [
@@ -185,10 +208,16 @@ def _track_table(tracks: Sequence[Track]) -> list[list[Line]]:
                 (f"{time}  {path}", "secondary"),
             ]
         )
-    noun = "track" if len(tracks) == 1 else "tracks"
-    length = _length(sum(t.duration_us or 0 for t in tracks))
+    count, duration = len(tracks), sum(t.duration_us or 0 for t in tracks)
+    shown = ""
+    if page is not None:
+        selected, start = page
+        count, duration = selected.total, selected.duration_us
+        if start is not None:
+            shown = f"; showing {start + 1} to {start + len(tracks)}"
+    noun = "track" if count == 1 else "tracks"
     where = "" if folder is None else f" in {home_short(folder)}/"
-    lines.append([(f"{len(tracks)} {noun}{where}, {length}", "notice")])
+    lines.append([(f"{count} {noun}{where}, {_length(duration)}{shown}", "notice")])
     return lines
 
 
@@ -223,6 +252,14 @@ def show(
             metavar="TRACK", help="Path of the track's file, or its id.", show_default=False
         ),
     ],
+    artwork: Annotated[
+        Path | None,
+        typer.Option(
+            "--artwork",
+            help="Also save the track's cover, as embedded in its file, to this new file.",
+            show_default=False,
+        ),
+    ] = None,
     as_json: _options.Json = False,
     _no_color: _options.NoColor = False,
 ) -> None:
@@ -231,17 +268,50 @@ def show(
     Its tags, cues, loops, beat grid, playlists and the apps it was imported from.
 
     Example: tunedex show ~/Music/techno/a.flac
+
+    Example: tunedex show ~/Music/techno/a.flac --artwork cover.jpg
     """
-    with reported_errors(as_json), home_of(ctx).engine() as engine:
+    home = home_of(ctx)
+    saved: CachedCover | None = None
+    with reported_errors(as_json), home.engine() as engine:
         try:
             view = query.track_view(engine.store, track)
         except NotFoundError:
             view = query.track_view(engine.store, str(_paths.file(Path(track))))
+        if artwork is not None:
+            saved = _save_cover(home.artwork_folder, view.track.path_origin, artwork)
     if as_json:
         document = documents.track_document(view)
+        if saved is not None:
+            document["artwork"] = {
+                "path": str(saved.path),
+                "media_type": saved.media_type,
+                "width": saved.width,
+                "height": saved.height,
+            }
         typer.echo(json.dumps(document, ensure_ascii=False, indent=2))
         return
     _console.echo_rows(_track_text(view))
+    if saved is not None:
+        size = "" if saved.width is None else f", {saved.width}x{saved.height}"
+        _console.echo(f"Cover saved to {saved.path} ({saved.media_type}{size}).", "added")
+
+
+def _save_cover(cache: Path, audio: str, target: Path) -> CachedCover:
+    """Copy the cover of ``audio`` to ``target``, a new file; the cover as saved there."""
+    target = _paths.file(target)
+    if target.exists():
+        raise InvalidArgumentError(f"{target} already exists: name a new file")
+    covers = ArtworkCache(cache)
+    try:
+        cover = covers.cover(audio)
+    finally:
+        covers.close()
+    if cover is None:
+        raise InvalidArgumentError("the track has no cover")
+    with target.open("xb") as file:
+        file.write(cover.path.read_bytes())
+    return dataclasses.replace(cover, path=target)
 
 
 def _enrich_line(state: EnrichState | None) -> str:

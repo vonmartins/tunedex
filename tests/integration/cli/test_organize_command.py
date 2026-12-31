@@ -20,7 +20,7 @@ def library(tmp_path: Path) -> Path:
     music = tmp_path / "music"
     tagged_copy(music / "dl", "mp3", "x.mp3", genre="Techno", artist="A", title="B")
     (music / "dl" / "cover.jpg").write_bytes(b"x" * 2048)
-    invoke(tmp_path, "folders", "add", str(music), "--apply", "--yes")
+    invoke(tmp_path, "library", "add", str(music), "--apply", "--yes")
     invoke(tmp_path, "scan", "--apply", "--yes")
     return music
 
