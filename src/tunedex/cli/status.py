@@ -9,22 +9,27 @@ from tunedex.cli import _console, _options
 from tunedex.cli._console import Line
 from tunedex.cli._flow import home_of, reported_errors
 from tunedex.query import documents
+from tunedex.query.locations import app_locations
 
 _TIME = "%Y-%m-%d %H:%M UTC"
+_APP_NAMES = {"mixxx": "Mixxx", "rekordbox": "Rekordbox", "beets": "beets", "m3u": "M3U"}
 
 
 def status(
     ctx: typer.Context, as_json: _options.Json = False, _no_color: _options.NoColor = False
 ) -> None:
-    """Show a summary of the library: tracks, playlists, sources, snapshots, duplicates.
+    """Show a summary of the library: tracks, playlists, sources, snapshots, duplicates,
+    and the Mixxx and beets libraries found in their default places.
 
     Example: tunedex status
     """
     home = home_of(ctx)
     with reported_errors(as_json), home.engine() as engine:
         summary = query.status(engine.store, home.snapshots)
+    found = app_locations()
     if as_json:
         document = documents.status_document(home.path, home.exists, summary)
+        document["locations"] = documents.locations_document(found)["locations"]
         typer.echo(json.dumps(document, ensure_ascii=False, indent=2))
         return
     lines: list[Line] = [
@@ -56,4 +61,8 @@ def status(
         lines.append((f"Duplicates: {groups} {noun}; see tunedex dupes", "warning"))
     else:
         lines.append(("Duplicates: none", None))
+    lines.append(("Apps in their default places:", "heading"))
+    apps = [(_APP_NAMES[a.name], a.read or "", "found" if a.found else "not found")
+            for a in found if a.read is not None]  # fmt: skip
+    lines.extend((line, None) for line in _console.columns(apps, indent="  "))
     _console.echo_lines(lines)

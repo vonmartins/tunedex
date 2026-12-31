@@ -1,4 +1,4 @@
-"""``tunedex folders``: the library's music folders, which ``tunedex scan`` scans."""
+"""``tunedex library``: the library's music folders, which ``tunedex scan`` scans."""
 
 import json
 from pathlib import Path
@@ -23,12 +23,12 @@ Folders = Annotated[list[Path], typer.Argument(help="Music folders.", show_defau
 
 
 @app.callback()
-def folders(
+def library(
     ctx: typer.Context, as_json: _options.Json = False, _no_color: _options.NoColor = False
 ) -> None:
     """List the library folders, and whether each is on this computer now.
 
-    Example: tunedex folders
+    Example: tunedex library
     """
     if ctx.invoked_subcommand is not None:
         return
@@ -39,7 +39,7 @@ def folders(
         typer.echo(json.dumps(documents.folders_document(listed), ensure_ascii=False, indent=2))
         return
     if not listed:
-        _console.echo("No library folders. Add one with: tunedex folders add ~/Music")
+        _console.echo("No library folders. Add one with: tunedex library add ~/Music")
         return
     lines: list[Line] = []
     for f in listed:
@@ -60,7 +60,7 @@ def add(
 ) -> None:
     """Add music folders. One that holds library folders replaces them.
 
-    Example: tunedex folders add ~/Music --apply
+    Example: tunedex library add ~/Music --apply
     """
     with reported_errors(as_json):
         chosen = [_paths.folder(path) for path in paths]
@@ -78,7 +78,7 @@ def remove(
 ) -> None:
     """Remove library folders. Their tracks stay in the library as they are.
 
-    Example: tunedex folders remove /media/old/Music --apply
+    Example: tunedex library remove /media/old/Music --apply
     """
     chosen = [_paths.file(path) for path in paths]
     run(
@@ -100,7 +100,7 @@ def main(
 ) -> None:
     """Make a library folder the main one, where tunedex organize moves the files.
 
-    Example: tunedex folders main /mnt/big/Music --apply
+    Example: tunedex library main /mnt/big/Music --apply
     """
     chosen = _paths.file(path)
     run(ctx, lambda engine: engine.plan_folders(main=chosen), apply=apply, yes=yes, as_json=as_json)

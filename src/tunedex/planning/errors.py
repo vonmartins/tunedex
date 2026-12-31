@@ -24,7 +24,13 @@ class UnknownPlaylistError(PlanError):
         self.path = path
         self.suggestions = tuple(suggestions)
         self.operation = operation
-        hint = f"; did you mean {', '.join(map(repr, suggestions))}?" if suggestions else ""
+        # A name may hold a "/", and a path then reads the same as a node it cannot reach.
+        if path in suggestions:
+            hint = ": a name holds a '/', so give the id (tunedex playlists --json lists them)"
+        elif suggestions:
+            hint = f"; did you mean {', '.join(map(repr, suggestions))}?"
+        else:
+            hint = ""
         where = "" if operation is None else f"operation {operation}: "
         super().__init__(f"{where}no playlist or folder at {path!r}{hint}")
 

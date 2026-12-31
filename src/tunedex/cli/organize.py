@@ -29,7 +29,7 @@ def organize(
         typer.Option(
             "--to",
             help="Folder to move the files into. Default: the main library folder"
-            " (tunedex folders).",
+            " (tunedex library).",
             show_default=False,
         ),
     ] = None,

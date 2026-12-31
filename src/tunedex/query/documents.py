@@ -20,6 +20,7 @@ from tunedex.query.browse import (
     TreeNode,
     present,
 )
+from tunedex.query.locations import AppLocation
 
 STATUS_FORMAT = "tunedex-status"
 TRACKS_FORMAT = "tunedex-tracks"
@@ -29,6 +30,7 @@ PLAYLIST_FORMAT = "tunedex-playlist"
 DUPES_FORMAT = "tunedex-dupes"
 FOLDERS_FORMAT = "tunedex-folders"
 VALUES_FORMAT = "tunedex-values"
+WAVEFORMS_FORMAT = "tunedex-waveforms"
 
 
 def status_document(home: Path, library_exists: bool, summary: Status) -> dict[str, JSONValue]:
@@ -140,3 +142,37 @@ def dupes_document(groups: Sequence[Group]) -> dict[str, JSONValue]:
             for group in groups
         ],
     }
+
+
+def locations_document(locations: Sequence[AppLocation]) -> dict[str, JSONValue]:
+    """The apps' default library places, as ``library.locations`` gives them."""
+    listed: list[JSONValue] = [
+        {
+            "name": location.name,
+            "import": location.read,
+            "export": location.written,
+            "found": location.found,
+        }
+        for location in locations
+    ]
+    return {"locations": listed}
+
+
+def waveform_entry(
+    track: Track, kind: str, path: str | None, bins: int,
+    bins_per_second: int | None, duration_us: int | None,
+) -> dict[str, JSONValue]:  # fmt: skip
+    """One track's ``kind`` waveform in the cache; ``path`` is ``None`` when it has none."""
+    return {
+        "track_id": str(track.id),
+        "path_origin": track.path_origin,
+        "kind": kind,
+        "path": path,
+        "bins": bins,
+        "bins_per_second": bins_per_second,
+        "duration_us": duration_us,
+    }
+
+
+def waveforms_document(entries: Sequence[dict[str, JSONValue]]) -> dict[str, JSONValue]:
+    return {"format": WAVEFORMS_FORMAT, "version": 1, "waveforms": list(entries)}

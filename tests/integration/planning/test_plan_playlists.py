@@ -101,3 +101,18 @@ def test_copy_moved_out_of_mixxx_still_exported(
 
     with sqlite3.connect(mixxx.path) as db:
         assert db.execute("SELECT id, name FROM crates").fetchall() == [(crate, "Techno peak")]
+
+
+def test_move_among_siblings_is_a_change(engine: Engine, store: Store) -> None:
+    store.add_node(Folder(name="Sets", children=(
+        Playlist(name="A"), Playlist(name="B"), Playlist(name="C"),
+    )))  # fmt: skip
+
+    plan = engine.plan_playlists([Move(node="Sets/C", parent="Sets", position=0)])
+
+    assert [(n.path, n.moved) for n in plan.nodes] == [(("Sets", "C"), True)]
+    assert "moved among its neighbours" in render_text(plan)
+    engine.apply(plan, assume_yes)
+    sets = top(store, "Sets")
+    assert isinstance(sets, Folder)
+    assert [c.name for c in sets.children] == ["C", "A", "B"]
