@@ -1,6 +1,7 @@
 """``tunedex list --offset --limit`` (specs/cli)."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -54,4 +55,5 @@ def test_bad_values(home: Path, option: str, value: str) -> None:
     result = invoke(home, "list", option, value)
 
     assert result.exit_code == 2
-    assert option in result.output
+    # On GitHub Actions the error is styled, with codes inside the option's name.
+    assert option in re.sub(r"\x1b\[[0-9;]*m", "", result.output)
