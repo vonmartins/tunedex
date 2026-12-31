@@ -8,7 +8,7 @@ tunedex import mixxx --apply
 tunedex import mixxx ~/mixxx-test --apply         # another profile, or a mixxxdb.sqlite file
 ```
 
-Without a path, tunedex reads the library of Mixxx's default profile.
+Without a path, tunedex reads the library of Mixxx's default profile. `tunedex status` shows that path and whether a Mixxx library is there.
 
 ## What is imported
 

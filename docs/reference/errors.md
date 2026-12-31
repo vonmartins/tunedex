@@ -47,6 +47,7 @@ With `--json`, standard output stays empty and standard error holds one JSON doc
 | `plan_error` | Another planning or applying problem. |
 | `snapshot_error` | A snapshot cannot be taken, read or restored. |
 | `store_error` | Another problem with the library database. |
+| `unavailable` | An optional part of tunedex is not installed, such as the waveform packages `tunedex waveforms` needs. The message says how to install it. |
 | `os_error` | The operating system refused an operation, such as a permission denied or a full disk. |
 
 New codes can be added in any release. A client should handle an unknown code like a generic error.

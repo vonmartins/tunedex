@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Editing playlists from the command line: `tunedex playlist`, `crate`, `smartlist` and
+  `folder`, each with `create`, `rename`, `move`, `delete` and `show`. Playlists also have
+  `add`, `remove` and `reorder`, crates have `add` and `remove`, and smartlists have
+  `rules`. Tracks are chosen with the options of `tunedex list`, and positions count from
+  1. Each command is a plan, applied with `--apply` and undone from its snapshot. See
+  [editing playlists](docs/guides/playlists.md).
+- `tunedex show TRACK --artwork FILE` saves the track's cover to a new file.
+- `tunedex waveforms` makes and caches the waveforms of the tracks, so that apps draw them
+  at once. New JSON format `tunedex-waveforms`.
+- `tunedex status` shows the Mixxx and beets libraries found in their default places,
+  also as `locations` in its JSON.
+- `tunedex list --offset N --limit N` lists one page of the tracks.
 - `plan.playlists` in `tunedex rpc` edits the playlist tree: create, rename, move and
   delete folders, playlists and smartlists, add, remove and reorder entries, and set a
   smartlist's rules, as one plan with one snapshot. `library.playlist` gives one node
@@ -28,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tunedex values FIELD` and `library.values` in `tunedex rpc` list the values a field
   takes among the selected tracks, with how many tracks hold each, grouped as `--where`
   compares them. New JSON format `tunedex-values`.
-- Library folders: `tunedex folders add` and `remove` choose the music folders once, and
+- Library folders: `tunedex library add` and `remove` choose the music folders once, and
   `tunedex scan` with no folder scans them all in one plan, skipping (with a warning)
   any that is not on this computer now without marking its tracks missing.
   `library.folders` and `plan.folders` in `tunedex rpc` share them with apps, and
@@ -107,7 +119,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   name, instead of skipping it. `--unsorted NAME` or `unsorted` in the rules file's
   `organize` section names the folder; `""` skips such tracks. `plan.organize` takes
   `unsorted`. Protocol 1.12.0.
-- A main library folder: the first one added, or the one `tunedex folders main PATH`
+- A main library folder: the first one added, or the one `tunedex library main PATH`
   chooses. `library.folders` gives `main`, and `plan.folders` takes `main`. The library
   database moves to schema version 13, after a backup.
 - Fallbacks in patterns: `{genre|Unsorted}` writes `Unsorted` for a track with no genre,
@@ -145,6 +157,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Moving a playlist, crate, smartlist or folder to another place in its own folder
+  planned nothing, so the move was lost. The plan now lists it, with `moved` in its
+  entry. Protocol 1.13.0.
 - Exporting to Mixxx a beat grid read from Rekordbox no longer adds a beat just before
   each of its markers, which Mixxx showed as tempo changes. Markers that only continue
   the grid before them become one constant grid.
